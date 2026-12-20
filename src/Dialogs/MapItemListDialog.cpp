@@ -17,6 +17,12 @@
 #include "MapWindow/Items/List.hpp"
 #include "Renderer/MapItemListRenderer.hpp"
 #include "Widget/ListWidget.hpp"
+#include "Widget/ScrollableLargeTextWidget.hpp"
+#include "Widget/VScrollWidget.hpp"
+#include "Widget/TabWidget.hpp"
+#include "Formatter/AngleFormatter.hpp"
+#include "Formatter/UserGeoPointFormatter.hpp"
+#include "Formatter/UserUnits.hpp"
 #include "Form/Button.hpp"
 #include "Weather/Features.hpp"
 #include "Task/ProtectedTaskManager.hpp"
@@ -42,6 +48,7 @@
 
 #include <limits>
 #include <exception>
+#include <fmt/format.h>
 
 #ifdef HAVE_NOAA
 #include "Dialogs/Weather/NOAADetails.hpp"
@@ -90,6 +97,7 @@ HasDetails(const MapItem &item)
     return false;
 
   case MapItem::Type::SELF:
+  case MapItem::Type::HOTSPOT:
   case MapItem::Type::LOCATION:
   case MapItem::Type::AIRSPACE:
   case MapItem::Type::WAYPOINT:
@@ -578,6 +586,86 @@ MapItemListWidget::OnEnableClicked()
   GetList().Invalidate();
 }
 
+static void
+ShowHotspotDialog(const TIM::Hotspot &hotspot)
+{
+  const char *occurrence = "---";
+  if (hotspot.occurrence)
+    switch (*hotspot.occurrence) {
+    case TIM::Hotspot::Occurrence::FEW:
+      occurrence = _("Few");
+      break;
+    case TIM::Hotspot::Occurrence::MEDIUM:
+      occurrence = _("Medium");
+      break;
+    case TIM::Hotspot::Occurrence::MANY:
+      occurrence = _("Many");
+      break;
+    case TIM::Hotspot::Occurrence::HOTSPOT:
+      occurrence = _("Hotspot");
+      break;
+    }
+
+  std::array<std::string, 4> text;
+  text[0] = fmt::format(
+    "{}\n\n{}\n{}: {}\n{}: {}\n{}: {}\n",
+    _("Historical statistics, not a forecast of active lift."),
+    FormatGeoPoint(hotspot.location).c_str(),
+    _("Avg. lift"), FormatUserVerticalSpeed(hotspot.climb_rate).c_str(),
+    _("Rating"),
+    hotspot.rating ? fmt::format("{:.0f}", *hotspot.rating) : "---",
+    _("Occurrence"), occurrence);
+  const auto add_height = [&text](const char *caption,
+                                  std::optional<double> height) {
+    text[0] += fmt::format("{}: {}\n", caption,
+                           height ? FormatUserAltitude(*height).c_str()
+                           : "---");
+  };
+  add_height(_("Entry height (AGL)"), hotspot.entry_height);
+  add_height(_("Climb height"), hotspot.climb_height);
+  add_height(_("Elevation (MSL)"), hotspot.ground_height);
+  text[0] += "\nthermalmap.info (ODbL)";
+
+  for (unsigned i = 1; i < text.size(); ++i)
+    text[i] = std::string(_("Historical frequency (%)")) + "\n\n";
+  if (hotspot.wind)
+    for (unsigned i = 0; i < hotspot.wind->size(); ++i)
+      text[1] += fmt::format("{}: {:.0f}%\n", FormatBearing(i * 30).c_str(),
+                             (*hotspot.wind)[i]);
+  else
+    text[1] += "---";
+  if (hotspot.hours)
+    for (unsigned i = 0; i < hotspot.hours->size(); ++i)
+      text[2] += fmt::format("{:02}:00  {:.0f}%\n", i, (*hotspot.hours)[i]);
+  else
+    text[2] += "---";
+  if (hotspot.months)
+    for (unsigned i = 0; i < hotspot.months->size(); ++i)
+      text[3] += fmt::format("{:02}: {:.0f}%\n", i + 1, (*hotspot.months)[i]);
+  else
+    text[3] += "---";
+
+  const auto &look = UIGlobals::GetDialogLook();
+  TWidgetDialog<TabWidget>
+    dialog(WidgetDialog::Full{}, UIGlobals::GetMainWindow(), look,
+           _("Historical hotspot"));
+  dialog.SetWidget(TabWidget::Orientation::HORIZONTAL);
+  dialog.AddButton(_("Close"), mrOK);
+  dialog.PrepareWidget();
+  auto &tabs = dialog.GetWidget();
+  const auto add_tab = [&tabs, &look](const std::string &content,
+                                     const char *caption) {
+    tabs.AddTab(std::make_unique<VScrollWidget>(
+      std::make_unique<ScrollableLargeTextWidget>(look, content.c_str()),
+      look, true, 0, VScrollWidget::ScrollMode::MOVE), caption);
+  };
+  add_tab(text[0], _("Details"));
+  add_tab(text[1], _("Wind"));
+  add_tab(text[2], _("Time (UTC)"));
+  add_tab(text[3], _("Months"));
+  dialog.ShowModal();
+}
+
 static bool
 ShowMapItemDialog(const MapItem &item,
                   Waypoints *waypoints,
@@ -586,6 +674,10 @@ ShowMapItemDialog(const MapItem &item,
   switch (item.type) {
   case MapItem::Type::ARRIVAL_ALTITUDE:
   case MapItem::Type::THERMAL:
+    return false;
+
+  case MapItem::Type::HOTSPOT:
+    ShowHotspotDialog(static_cast<const HotspotMapItem &>(item).hotspot);
     return false;
 
   case MapItem::Type::SELF:

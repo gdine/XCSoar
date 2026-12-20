@@ -17,9 +17,15 @@ class CurlGlobal;
 namespace TIM {
 
 struct Thermal;
+struct Hotspot;
+struct HotspotRequest;
 
 Co::Task<std::vector<Thermal>>
 GetThermals(CurlGlobal &curl, std::chrono::hours max_age,
             GeoPoint location, unsigned radius);
+
+/** Fetch Open-Meteo wind, then Thermalmap's filtered historical hotspots. */
+Co::Task<std::vector<Hotspot>>
+GetHotspots(CurlGlobal &curl, HotspotRequest request);
 
 } // namespace TIM

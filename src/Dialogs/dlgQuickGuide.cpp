@@ -266,6 +266,8 @@ GetConfigurationHelpText()
 #ifdef HAVE_TRACKING
   text += _("- [ ] [XCSoar Cloud](xcsoar://config/cloud) *(optional)* - "
             "Share position and thermals, and receive OGN traffic\n\n");
+  text += _("- [ ] [OGN APRS](xcsoar://config/ogn-aprs) *(optional)* - "
+            "Push your own position reports directly to APRS-IS/OGN\n\n");
 #endif
 
   text += _("Explore XCSoar easily by restarting in Simulator mode, or by "

@@ -8,4 +8,6 @@ struct SystemSettings;
 
 namespace Profile {
   void Load(const ProfileMap &map, SystemSettings &settings);
+
+  void ApplyFlyDefaults(ProfileMap &map);
 };

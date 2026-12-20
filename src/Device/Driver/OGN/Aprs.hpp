@@ -56,17 +56,12 @@ IsOlderBeacon(unsigned beacon, unsigned reference) noexcept;
 static constexpr std::size_t MAX_CALLSIGN_LENGTH = 9;
 
 /**
- * Build the APRS-IS login callsign from the glider registration:
- * upper case, '-' replaced by '0', other non-alphanumeric characters
- * removed, followed by "-" and an SSID derived from #random (0..15,
- * or 0..9 if the base is too long).  The result is never longer than
- * #MAX_CALLSIGN_LENGTH.  Without a registration, "XCS" and four
- * random digits are used as base.
- *
- * Example: "F-CGCN" -> "F0CGCN-7"
+ * Build a nine-character APRS-IS login callsign from #random:
+ * "XCS", four decimal digits, "-", and an SSID from 0 to 9.
+ * The aircraft registration is not used.
  */
 std::string
-MakeAprsCallsign(std::string_view registration, unsigned random);
+MakeAprsCallsign(unsigned random);
 
 /**
  * Build the APRS-IS range filter ("r/LAT/LON/RADIUS").

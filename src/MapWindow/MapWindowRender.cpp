@@ -280,6 +280,7 @@ MapWindow::Render(Canvas &canvas, const PixelRect &rc) noexcept
   RenderTrail(canvas, aircraft_pos);
 
   // Keep waypoint symbols and labels visible over the trails.
+  DrawHotspots(canvas);
   draw_sw.Mark("DrawWaypoints");
   DrawWaypoints(canvas);
 

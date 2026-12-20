@@ -4,11 +4,16 @@
 #include "Profile/Profile.hpp"
 #include "Profile/Keys.hpp"
 #include "Profile/Current.hpp"
+#include "Profile/File.hpp"
 #include "Profile/PageProfile.hpp"
 #include "PageSettings.hpp"
 #include "Profile/Map.hpp"
 #include "Profile/WeatherProfile.hpp"
 #include "Profile/InfoBoxConfig.hpp"
+#include "Profile/DeviceConfig.hpp"
+#include "Profile/SystemProfile.hpp"
+#include "Profile/TrackingProfile.hpp"
+#include "Device/Config.hpp"
 #include "InfoBoxes/InfoBoxSettings.hpp"
 #include "Weather/Settings.hpp"
 #include "io/FileLineReader.hpp"
@@ -310,6 +315,20 @@ TestFailedLoadThenSave()
 #ifdef HAVE_HTTP
 
 static void
+TestHotspotsProfile()
+{
+  ProfileMap map;
+  WeatherSettings settings;
+  settings.SetDefaults();
+  map.Set(ProfileKeys::EnableHotspots, true);
+  Profile::Load(map, settings);
+  ok1(settings.enable_hotspots);
+  map.Set(ProfileKeys::EnableHotspots, false);
+  Profile::Load(map, settings);
+  ok1(!settings.enable_hotspots);
+}
+
+static void
 TestSkySightProfileCompatibility()
 {
   {
@@ -421,13 +440,187 @@ TestInfoBoxCustomText()
   }
 }
 
+static void
+TestOgnAprsEndpointProfile()
+{
+  ProfileMap map;
+
+  DeviceConfig config{};
+  config.Clear();
+  config.port_type = DeviceConfig::PortType::OGN_APRS;
+  config.ogn_aprs_host = "aprs.example.net";
+  config.ogn_aprs_port = 14590;
+  Profile::SetDeviceConfig(map, 0, config);
+
+  ok1(StringIsEqual(map.Get("PortOGNAPRSHost"), "aprs.example.net"));
+  unsigned port;
+  ok1(map.Get("PortOGNAPRSPort", port) && port == 14590);
+
+  DeviceConfig loaded{};
+  loaded.Clear();
+  Profile::GetDeviceConfig(map, 0, loaded);
+  ok1(StringIsEqual(loaded.ogn_aprs_host.c_str(), "aprs.example.net"));
+  ok1(loaded.ogn_aprs_port == 14590);
+  char label[128];
+  ok1(StringIsEqual(loaded.GetPortName(label, sizeof(label)),
+                    "OGN aprs.example.net:14590"));
+
+  ProfileMap legacy_map;
+  DeviceConfig legacy{};
+  legacy.Clear();
+  legacy.ogn_aprs_host = "stale.example.net";
+  legacy.ogn_aprs_port = 12345;
+  legacy_map.Set("PortTCPPort", 4353u);
+  Profile::GetDeviceConfig(legacy_map, 0, legacy);
+  ok1(legacy.ogn_aprs_host == "aprs.glidernet.org");
+  ok1(legacy.ogn_aprs_port == 14580);
+
+  legacy_map.Set("PortOGNAPRSHost", "");
+  Profile::GetDeviceConfig(legacy_map, 0, legacy);
+  ok1(legacy.ogn_aprs_host == "aprs.glidernet.org");
+}
+
+static void
+TestFlyDefaults()
+{
+  ProfileMap map;
+  Profile::ApplyFlyDefaults(map);
+  bool enabled = false;
+  unsigned port = 0;
+  ok1(map.Get(ProfileKeys::OGNPushEnabled, enabled) && enabled);
+  ok1(StringIsEqual(map.Get(ProfileKeys::OGNPushHost), "aprsc.duckdns.org"));
+  ok1(map.Get(ProfileKeys::OGNPushPort, port) && port == 14580);
+  ok1(map.Get(ProfileKeys::RecentClimbsEnabled, enabled) && enabled);
+  ok1(StringIsEqual(map.Get(ProfileKeys::RecentClimbsURL),
+                    "https://recentclimbs.duckdns.org/api/climbs.cup"));
+  DeviceConfig receiver;
+  receiver.Clear();
+  Profile::GetDeviceConfig(map, 1, receiver);
+  ok1(receiver.port_type == DeviceConfig::PortType::OGN_APRS);
+  ok1(receiver.ogn_aprs_host == "aprsc.duckdns.org");
+  ok1(receiver.ogn_aprs_port == 14580);
+  ok1(!map.Exists("PortType"));
+
+  const Path path{"output/TestFlyDefaults.prf"};
+  Profile::SaveFile(map, path);
+  ProfileMap reloaded;
+  Profile::LoadFile(reloaded, path);
+  ok1(reloaded.Get(ProfileKeys::OGNPushEnabled, enabled) && enabled);
+  ok1(StringIsEqual(reloaded.Get("Port2Type"), "ogn_aprs"));
+  ok1(reloaded.Exists("FlyOGNReceiverDefaulted"));
+  File::Delete(path);
+
+  map.Set(ProfileKeys::OGNPushEnabled, false);
+  map.Set(ProfileKeys::OGNPushHost, "custom.example");
+  map.Set(ProfileKeys::OGNPushPort, 1234u);
+  map.Set(ProfileKeys::RecentClimbsEnabled, false);
+  map.Set(ProfileKeys::RecentClimbsURL, "https://example.org/climbs.cup");
+  receiver.port_type = DeviceConfig::PortType::DISABLED;
+  Profile::SetDeviceConfig(map, 1, receiver);
+  Profile::ApplyFlyDefaults(map);
+  ok1(map.Get(ProfileKeys::OGNPushEnabled, enabled) && !enabled);
+  ok1(StringIsEqual(map.Get(ProfileKeys::OGNPushHost), "custom.example"));
+  ok1(map.Get(ProfileKeys::OGNPushPort, port) && port == 1234);
+  ok1(map.Get(ProfileKeys::RecentClimbsEnabled, enabled) && !enabled);
+  ok1(StringIsEqual(map.Get(ProfileKeys::RecentClimbsURL),
+                    "https://example.org/climbs.cup"));
+  ok1(StringIsEqual(map.Get("Port2Type"), "disabled"));
+  ok1(!map.Exists("Port3Type"));
+
+  ProfileMap existing;
+  existing.Set("Port2Type", "ogn_aprs");
+  existing.Set("Port2OGNAPRSHost", "receiver.example");
+  existing.Set("Port2Enabled", false);
+  Profile::ApplyFlyDefaults(existing);
+  ok1(StringIsEqual(existing.Get("Port2OGNAPRSHost"), "receiver.example"));
+  ok1(existing.Get("Port2OGNAPRSPort", port) && port == 14580);
+  ok1(existing.Get("Port2Enabled", enabled) && !enabled);
+  ok1(!existing.Exists("Port3Type"));
+
+  ProfileMap partial;
+  partial.Set("Port2Type", "disabled");
+  partial.Set("Speed3Index", 4u);
+  partial.Set("Port4BluetoothMAC", "configured");
+  partial.Set("DeviceE", "Generic");
+  Profile::ApplyFlyDefaults(partial);
+  ok1(StringIsEqual(partial.Get("Port2Type"), "disabled"));
+  ok1(!partial.Exists("Port3Type"));
+  ok1(!partial.Exists("Port4Type"));
+  ok1(!partial.Exists("Port5Type"));
+  ok1(StringIsEqual(partial.Get("Port6Type"), "ogn_aprs"));
+
+  ProfileMap full;
+  for (unsigned i = 2; i <= 7; ++i)
+    full.Set("Port" + std::to_string(i) + "Type", "disabled");
+  Profile::ApplyFlyDefaults(full);
+  ok1(!full.Exists("Port8Type"));
+  full.Remove("Port2Type");
+  Profile::ApplyFlyDefaults(full);
+  ok1(!full.Exists("Port2Type"));
+}
+
+#ifdef HAVE_TRACKING
+static void
+TestCondorOGNIdentity()
+{
+  ProfileMap map;
+  ok1(Profile::EnsureCondorOGNIdentity(map));
+  const std::string flarm = map.Get(ProfileKeys::OGNPushFlarmId);
+  const std::string login = map.Get(ProfileKeys::OGNPushLogin);
+  char *end;
+  const auto id = strtoul(flarm.c_str(), &end, 16);
+  ok1(flarm.size() == 6 && *end == '\0' && id > 0 && id <= 0xffffffu);
+  ok1(login == "OGN" + flarm);
+  ok1(!Profile::EnsureCondorOGNIdentity(map));
+  ok1(flarm == map.Get(ProfileKeys::OGNPushFlarmId) &&
+      login == map.Get(ProfileKeys::OGNPushLogin));
+
+  ProfileMap empty_values;
+  empty_values.Set(ProfileKeys::OGNPushLogin, "");
+  empty_values.Set(ProfileKeys::OGNPushFlarmId, "");
+  ok1(Profile::EnsureCondorOGNIdentity(empty_values));
+  ok1(strlen(empty_values.Get(ProfileKeys::OGNPushFlarmId)) == 6 &&
+      strlen(empty_values.Get(ProfileKeys::OGNPushLogin)) == 9);
+
+  ProfileMap existing_id;
+  existing_id.Set(ProfileKeys::OGNPushFlarmId, "ABC");
+  ok1(Profile::EnsureCondorOGNIdentity(existing_id));
+  ok1(StringIsEqual(existing_id.Get(ProfileKeys::OGNPushFlarmId), "ABC"));
+  ok1(StringIsEqual(existing_id.Get(ProfileKeys::OGNPushLogin), "OGN000ABC"));
+
+  ProfileMap existing_login;
+  existing_login.Set(ProfileKeys::OGNPushLogin, "MYCALL");
+  ok1(Profile::EnsureCondorOGNIdentity(existing_login));
+  ok1(StringIsEqual(existing_login.Get(ProfileKeys::OGNPushLogin), "MYCALL"));
+  ok1(strlen(existing_login.Get(ProfileKeys::OGNPushFlarmId)) == 6);
+
+  ProfileMap existing_both;
+  existing_both.Set(ProfileKeys::OGNPushLogin, "MYCALL");
+  existing_both.Set(ProfileKeys::OGNPushFlarmId, "ABC");
+  ok1(!Profile::EnsureCondorOGNIdentity(existing_both));
+  ok1(StringIsEqual(existing_both.Get(ProfileKeys::OGNPushLogin), "MYCALL") &&
+      StringIsEqual(existing_both.Get(ProfileKeys::OGNPushFlarmId), "ABC"));
+
+  ProfileMap invalid_id;
+  invalid_id.Set(ProfileKeys::OGNPushFlarmId, "invalid");
+  ok1(Profile::EnsureCondorOGNIdentity(invalid_id));
+  ok1(StringIsEqual(invalid_id.Get(ProfileKeys::OGNPushFlarmId), "invalid") &&
+      strlen(invalid_id.Get(ProfileKeys::OGNPushLogin)) == 9);
+}
+#endif
+
 int main()
 try {
   plan_tests(50
              + 5 + 5 + 4
              + 15
-#ifdef HAVE_HTTP
              + 8
+             + 30
+#ifdef HAVE_TRACKING
+             + 17
+#endif
+#ifdef HAVE_HTTP
+             + 8 + 2
 #endif
              );
 
@@ -440,7 +633,13 @@ try {
   TestSaveBeforeLoad();
   TestLoadThenSave();
   TestFailedLoadThenSave();
+  TestOgnAprsEndpointProfile();
+  TestFlyDefaults();
+#ifdef HAVE_TRACKING
+  TestCondorOGNIdentity();
+#endif
 #ifdef HAVE_HTTP
+  TestHotspotsProfile();
   TestSkySightProfileCompatibility();
 #endif
 

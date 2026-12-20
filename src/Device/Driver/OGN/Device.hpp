@@ -13,7 +13,7 @@
 #include <string_view>
 
 /**
- * Receives OGN traffic from an APRS-IS server (aprs.glidernet.org).
+ * Receives OGN traffic from a configurable APRS-IS server.
  *
  * Lines are parsed into a cache on the port thread; the cache is
  * published to the traffic list twice per second by

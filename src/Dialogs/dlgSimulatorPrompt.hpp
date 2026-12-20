@@ -7,6 +7,7 @@ enum SimulatorPromptResult {
   SPR_QUIT,
   SPR_FLY,
   SPR_SIMULATOR,
+  SPR_CONDOR,
 };
 
 SimulatorPromptResult

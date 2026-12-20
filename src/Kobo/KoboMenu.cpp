@@ -92,7 +92,7 @@ KoboMenuWidget::Prepare(ContainerWindow &parent,
   auto w = std::make_unique<SimulatorPromptWindow>(dialog.GetLook(),
                                                    [this](SimulatorPromptWindow::Result result){
                                                      dialog.SetModalResult(int(result));
-                                                   }, false);
+                                                   }, false, false);
   w->Create(parent, rc, style);
   SetWindow(std::move(w));
 }

@@ -785,12 +785,14 @@ XCSOAR_SOURCES += \
 	$(SRC)/Dialogs/Settings/Panels/SkyLinesConfigPanel.cpp \
 	$(SRC)/Dialogs/Settings/Panels/LiveTrack24ConfigPanel.cpp \
 	$(SRC)/Dialogs/Settings/Panels/TrackingIntervalChoices.cpp \
-	$(SRC)/Dialogs/Settings/Panels/CloudConfigPanel.cpp
+	$(SRC)/Dialogs/Settings/Panels/CloudConfigPanel.cpp \
+	$(SRC)/Dialogs/Settings/Panels/OGNPushConfigPanel.cpp
 
 XCSOAR_SOURCES += \
 	$(SRC)/Tracking/LiveTrack24/SessionID.cpp \
 	$(SRC)/Tracking/LiveTrack24/Glue.cpp \
-	$(SRC)/Tracking/LiveTrack24/Client.cpp
+	$(SRC)/Tracking/LiveTrack24/Client.cpp \
+	$(SRC)/Tracking/OGN/Glue.cpp
 
 XCSOAR_SOURCES += \
 	$(SRC)/net/client/tim/Glue.cpp \

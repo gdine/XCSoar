@@ -38,6 +38,72 @@ Fix(unsigned second, bool circle, double altitude = 1000)
 }
 
 static void
+TestLiveDetector()
+{
+  LiveDetector live;
+  for (unsigned i = 0; i <= 60; ++i)
+    live.Add(Fix(i, true, 1000 + i));
+  ok1(!live.IsClimbing());
+
+  unsigned activation = 0;
+  for (unsigned i = 61; i < 120; ++i) {
+    live.Add(Fix(i, true, 1000 + i));
+    if (activation == 0 && live.IsClimbing())
+      activation = i;
+  }
+  ok1(activation > 60 && activation < 90);
+  ok1(live.IsClimbing());
+  live.Add(Fix(119, true, 1119));
+  ok1(live.IsClimbing());
+
+  const auto end = Fix(119, true, 1119);
+  for (unsigned i = 120; i < 150; ++i) {
+    auto p = end;
+    p.time = EPOCH + std::chrono::seconds{i};
+    p.location.longitude += Angle::Degrees((i - 119) * 0.0002);
+    live.Add(p);
+  }
+  ok1(!live.IsClimbing());
+
+  live.Reset();
+  for (unsigned i = 0; i < 180; ++i)
+    live.Add(Fix(i, true, 1000 - i));
+  ok1(!live.IsClimbing());
+
+  live.Reset();
+  for (unsigned i = 0; i < 180; ++i)
+    live.Add(Fix(i, false, 1000 + i));
+  ok1(!live.IsClimbing());
+
+  live.Reset();
+  for (unsigned i = 0; i < 270; ++i)
+    live.Add(Fix(i, true, i < 120 ? 1000 + i : 1120 - (i - 120)));
+  ok1(live.IsClimbing());
+
+  live.Reset();
+  for (unsigned i = 0; i < 120; ++i)
+    live.Add(Fix(i, true, 1000 + i));
+  ok1(live.IsClimbing());
+  live.Add(Fix(140, true, 1140));
+  ok1(!live.IsClimbing());
+  for (unsigned i = 141; i < 260; ++i)
+    live.Add(Fix(i, true, 1000 + i));
+  ok1(live.IsClimbing());
+  live.Add(Fix(10, true, 1010));
+  ok1(!live.IsClimbing());
+
+  live.Reset();
+  for (unsigned i = 0; i < 7400; ++i)
+    live.Add(Fix(i, true, 1000 + i * 0.5));
+  ok1(live.IsClimbing());
+  live.Reset();
+  ok1(!live.IsClimbing());
+  auto invalid = Fix(900, false);
+  invalid.altitude = std::numeric_limits<double>::quiet_NaN();
+  ok1(Throws([&]{ live.Add(invalid); }));
+}
+
+static void
 TestDetector()
 {
   Detector detector;
@@ -344,7 +410,8 @@ TestPublicIdentity()
 int
 main()
 {
-  plan_tests(66 + 16 + 23);
+  plan_tests(66 + 16 + 23 + 15);
+  TestLiveDetector();
   TestDetector();
   TestQueueAndProtocol();
   TestSettings();

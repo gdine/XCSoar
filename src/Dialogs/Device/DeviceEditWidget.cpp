@@ -18,6 +18,8 @@
 enum ControlIndex {
   Port, EngineTypes, BaudRate, BulkBaudRate,
   IP_ADDRESS,
+  OGN_APRS_HOST,
+  OGN_APRS_PORT,
   TCPPort,
   SpectatePath,
   OwnCallsign,
@@ -44,21 +46,6 @@ FillBaudRates(DataFieldEnum &dfe) noexcept
   dfe.addEnumText("500000", 500000);
   dfe.addEnumText("921600", 921600);
   dfe.addEnumText("1000000", 1000000);
-}
-
-static void
-FillTCPPorts(DataFieldEnum &dfe) noexcept
-{
-  dfe.addEnumText("55278 (Condor UDP)", 55278);
-  dfe.addEnumText("4353", 4353);
-  dfe.addEnumText("10110", 10110);
-  dfe.addEnumText("4352", 4352);
-  dfe.addEnumText("2000", 2000);
-  dfe.addEnumText("4000", 4000);
-  dfe.addEnumText("23", 23);
-  dfe.addEnumText("8880", 8880);
-  dfe.addEnumText("8881", 8881);
-  dfe.addEnumText("8882", 8882);
 }
 
 static void
@@ -163,7 +150,10 @@ DeviceEditWidget::SetConfig(const DeviceConfig &_config) noexcept
   LoadValueEnum(BaudRate, config.baud_rate);
   LoadValueEnum(BulkBaudRate, config.bulk_baud_rate);
   LoadValueEnum(IP_ADDRESS, config.ip_address);
-  LoadValueEnum(TCPPort, config.tcp_port);
+  LoadValue(OGN_APRS_HOST, config.ogn_aprs_host.empty()
+            ? DeviceConfig::OGN_APRS_HOST : config.ogn_aprs_host.c_str());
+  LoadValue(OGN_APRS_PORT, config.ogn_aprs_port);
+  LoadValue(TCPPort, config.tcp_port);
   LoadValue(SpectatePath, config.path);
   LoadValue(OwnCallsign, config.port_name);
   LoadValueEnum(I2CBus, config.i2c_bus);
@@ -304,6 +294,10 @@ DeviceEditWidget::UpdateVisibilities() noexcept
                 DeviceConfig::UsesDriver(type) &&
                 SupportsBulkBaudRate(GetDataField(Driver)));
   SetRowAvailable(IP_ADDRESS, DeviceConfig::UsesIPAddress(type));
+  SetRowAvailable(OGN_APRS_HOST,
+                  type == DeviceConfig::PortType::OGN_APRS);
+  SetRowAvailable(OGN_APRS_PORT,
+                  type == DeviceConfig::PortType::OGN_APRS);
   SetRowAvailable(TCPPort, DeviceConfig::UsesTCPPort(type));
   SetRowAvailable(SpectatePath, type == DeviceConfig::PortType::SPECTATE_FILE);
   SetRowAvailable(OwnCallsign, type == DeviceConfig::PortType::SPECTATE_FILE);
@@ -380,12 +374,25 @@ DeviceEditWidget::Prepare(ContainerWindow &parent,
 
   DataFieldString *ip_address_df = new DataFieldString("", this);
   ip_address_df->SetValue(config.ip_address);
-  Add(_("IP address"), nullptr, ip_address_df);
+  Add(_("IP address or host"),
+      _("IP address or hostname of the TCP server."),
+      ip_address_df);
 
-  DataFieldEnum *tcp_port_df = new DataFieldEnum(this);
-  FillTCPPorts(*tcp_port_df);
-  tcp_port_df->SetValue(config.tcp_port);
-  Add(_("TCP port"), nullptr, tcp_port_df);
+  DataFieldString *ogn_aprs_host_df = new DataFieldString("", this);
+  ogn_aprs_host_df->SetValue(config.ogn_aprs_host.empty()
+                            ? DeviceConfig::OGN_APRS_HOST
+                            : config.ogn_aprs_host.c_str());
+  Add(_("OGN APRS server"),
+      _("Hostname or IP address of the OGN APRS-IS server. "
+        "Leave empty to use aprs.glidernet.org."),
+      ogn_aprs_host_df);
+
+  AddInteger(_("OGN APRS port"),
+             _("APRS-IS TCP port."),
+             "%u", "%u", 1, 65535, 1, int(config.ogn_aprs_port));
+
+  AddInteger(_("TCP port"), nullptr,
+             "%u", "%u", 1, 65535, 1, int(config.tcp_port));
 
   DataFieldString *spectate_path_df = new DataFieldString("", this);
   spectate_path_df->SetValue(config.path);
@@ -608,8 +615,17 @@ DeviceEditWidget::Save(bool &_changed) noexcept
   if (config.UsesIPAddress())
     changed |= SaveValue(IP_ADDRESS, config.ip_address);
 
+  if (config.port_type == DeviceConfig::PortType::OGN_APRS) {
+    changed |= SaveValue(OGN_APRS_HOST, config.ogn_aprs_host);
+    if (config.ogn_aprs_host.empty()) {
+      config.ogn_aprs_host = DeviceConfig::OGN_APRS_HOST;
+      changed = true;
+    }
+    changed |= SaveValueInteger(OGN_APRS_PORT, config.ogn_aprs_port);
+  }
+
   if (config.UsesTCPPort())
-    changed |= SaveValueEnum(TCPPort, config.tcp_port);
+    changed |= SaveValueInteger(TCPPort, config.tcp_port);
 
   if (config.port_type == DeviceConfig::PortType::SPECTATE_FILE) {
     changed |= SaveValue(SpectatePath, config.path);
@@ -682,7 +698,7 @@ DeviceEditWidget::OnModified(DataField &df) noexcept
 
       if (type == DeviceConfig::PortType::SAFESKY_GDL90 &&
           config.port_type != DeviceConfig::PortType::SAFESKY_GDL90)
-        LoadValueEnum(TCPPort, DeviceConfig::DEFAULT_SAFESKY_UDP_PORT);
+        LoadValue(TCPPort, DeviceConfig::DEFAULT_SAFESKY_UDP_PORT);
     }
   }
 

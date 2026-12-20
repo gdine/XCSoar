@@ -21,6 +21,7 @@ public:
   enum class Result {
     FLY = 1000,
     SIMULATOR,
+    CONDOR,
     QUIT,
   };
 
@@ -28,13 +29,14 @@ private:
   const DialogLook &look;
   const std::function<void(Result)> callback;
   const bool have_quit_button;
+  const bool have_condor_button;
 
   LogoView logo_view;
   PixelRect logo_rect;
 
-  Button quit_button;
+  Button quit_button, condor_button;
 
-  Bitmap fly_bitmap, sim_bitmap;
+  Bitmap fly_bitmap, sim_bitmap, condor_bitmap;
   Button fly_button, sim_button;
 
   PixelPoint label_position;
@@ -45,9 +47,9 @@ private:
 public:
   SimulatorPromptWindow(const DialogLook &_look,
                         std::function<void(Result)> _callback,
-                        bool _quit)
+                        bool _quit, bool _condor)
     :look(_look), callback(std::move(_callback)),
-     have_quit_button(_quit) {}
+     have_quit_button(_quit), have_condor_button(_condor) {}
 
   void SelectFly() noexcept {
     callback(Result::FLY);
@@ -55,6 +57,14 @@ public:
 
   void SelectSimulator() noexcept {
     callback(Result::SIMULATOR);
+  }
+
+  bool SelectCondor() noexcept {
+    if (!have_condor_button)
+      return false;
+
+    callback(Result::CONDOR);
+    return true;
   }
 
 protected:

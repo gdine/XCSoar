@@ -145,6 +145,16 @@ Profile::GetDeviceConfig(const ProfileMap &map, unsigned n,
       name == nullptr || !map.Get(name, config.ip_address))
     config.ip_address.clear();
 
+  config.ogn_aprs_host.clear();
+  if (const char *name = make_port_name("OGNAPRSHost"); name != nullptr)
+    map.Get(name, config.ogn_aprs_host);
+  if (config.ogn_aprs_host.empty())
+    config.ogn_aprs_host = DeviceConfig::OGN_APRS_HOST;
+
+  if (const char *name = make_port_name("OGNAPRSPort");
+      name == nullptr || !map.Get(name, config.ogn_aprs_port))
+    config.ogn_aprs_port = DeviceConfig::OGN_APRS_PORT;
+
   if (const char *name = make_port_name("TCPPort");
       name == nullptr || !map.Get(name, config.tcp_port))
     config.tcp_port = 4353;
@@ -307,6 +317,12 @@ Profile::SetDeviceConfig(ProfileMap &map,
 
   if (const char *name = make_port_name("IPAddress"); name != nullptr)
     map.Set(name, config.ip_address);
+
+  if (const char *name = make_port_name("OGNAPRSHost"); name != nullptr)
+    map.Set(name, config.ogn_aprs_host);
+
+  if (const char *name = make_port_name("OGNAPRSPort"); name != nullptr)
+    map.Set(name, config.ogn_aprs_port);
 
   if (const char *name = make_port_name("TCPPort"); name != nullptr)
     map.Set(name, config.tcp_port);

@@ -41,7 +41,7 @@ MapSettings::SetDefaults() noexcept
   circling_scale = 0.5;
   cruise_scale = 1 / 60.;
   show_flarm_on_map = true;
-  show_traffic_trails = false;
+  show_traffic_trails = true;
   traffic_trail_timeout = TrafficTraceComputer::DEFAULT_RETENTION;
   show_flarm_alarm_level = true;
   fade_traffic = true;

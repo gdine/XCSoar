@@ -109,14 +109,14 @@ struct DeviceConfig {
     SAFESKY_GDL90,
 
     /**
-     * Receive OGN traffic from the APRS-IS server aprs.glidernet.org.
+     * Receive OGN traffic from an APRS-IS server.
      * Always uses the "OGN" driver.
      */
     OGN_APRS,
   };
 
   /**
-   * APRS-IS server and port of #PortType::OGN_APRS.
+   * Default APRS-IS server and port of #PortType::OGN_APRS.
    */
   static constexpr const char *OGN_APRS_HOST = "aprs.glidernet.org";
   static constexpr unsigned OGN_APRS_PORT = 14580;
@@ -288,6 +288,17 @@ struct DeviceConfig {
    * number.  Used for #TCP_CLIENT.
    */
   StaticString<64> ip_address;
+
+  /**
+   * Optional APRS-IS server host for #PortType::OGN_APRS.  Empty means
+   * #OGN_APRS_HOST.
+   */
+  StaticString<64> ogn_aprs_host;
+
+  /**
+   * APRS-IS TCP port for #PortType::OGN_APRS.
+   */
+  unsigned ogn_aprs_port;
 
   /**
    * The TCP server port number.  Used for #TCP_LISTENER and

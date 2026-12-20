@@ -299,6 +299,11 @@ constexpr std::string_view CloudPort = "CloudPort";
 constexpr std::string_view CloudKey = "CloudKey";
 
 constexpr std::string_view CloudOwnFlarmId = "CloudOwnFlarmId";
+constexpr std::string_view OGNPushEnabled = "OGNPushEnabled";
+constexpr std::string_view OGNPushHost = "OGNPushHost";
+constexpr std::string_view OGNPushPort = "OGNPushPort";
+constexpr std::string_view OGNPushLogin = "OGNPushLogin";
+constexpr std::string_view OGNPushFlarmId = "OGNPushFlarmId";
 
 constexpr std::string_view OnlineTrafficMapMode = "OnlineTrafficMapMode";
 
@@ -325,6 +330,7 @@ constexpr std::string_view LegacySkySightSelectedLayers =
   "SkysightSelectedLayers";
 
 constexpr std::string_view EnableThermalInformationMap = "EnableThermalInformationMap";
+constexpr std::string_view EnableHotspots = "EnableHotspots";
 
 constexpr std::string_view NOTAMEnabled = "NOTAMEnabled";
 constexpr std::string_view NOTAMRadius = "NOTAMRadius";

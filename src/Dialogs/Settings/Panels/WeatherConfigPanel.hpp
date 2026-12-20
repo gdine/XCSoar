@@ -9,3 +9,6 @@ class Widget;
 
 std::unique_ptr<Widget>
 CreateWeatherConfigPanel();
+
+std::unique_ptr<Widget>
+CreateHotspotsConfigPanel();

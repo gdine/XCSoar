@@ -37,9 +37,11 @@ NetComponents::NetComponents(EventLoop &event_loop, CurlGlobal &curl,
 #ifdef HAVE_HTTP
 # ifdef HAVE_TRACKING
   ,tim(new TIM::Glue(curl)),
+   hotspots(new TIM::Glue(curl, TIM::Glue::Source::HOTSPOTS)),
    notam(new NOTAMGlue(notam_settings, curl))
 # else
   :tim(new TIM::Glue(curl)),
+   hotspots(new TIM::Glue(curl, TIM::Glue::Source::HOTSPOTS)),
    notam(new NOTAMGlue(notam_settings, curl))
 # endif
 # ifdef HAVE_EDL
@@ -94,6 +96,9 @@ NetComponents::BeginShutdown() noexcept
 #ifdef HAVE_HTTP
   if (tim != nullptr)
     tim->BeginShutdown();
+
+  if (hotspots != nullptr)
+    hotspots->BeginShutdown();
 
 # ifdef HAVE_EDL
   if (edl != nullptr)

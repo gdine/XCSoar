@@ -143,6 +143,7 @@ TEST_NAMES = \
 	TestGDL90 \
 	TestGDL90Driver \
 	TestOGNAprs \
+	TestOGNReportClock \
 	TestLXNToIGC \
 	TestLeastSquares \
 	TestHexString \
@@ -274,6 +275,25 @@ TEST_OGN_APRS_SOURCES = \
 TEST_OGN_APRS_DEPENDS = FLARM GEO TIME MATH UTIL UNITS
 $(eval $(call link-program,TestOGNAprs,TEST_OGN_APRS))
 
+TEST_OGN_REPORT_CLOCK_SOURCES = \
+	$(TEST_SRC_DIR)/tap.c \
+	$(TEST_SRC_DIR)/TestOGNReportClock.cpp
+TEST_OGN_REPORT_CLOCK_DEPENDS = GEO MATH UTIL
+$(eval $(call link-program,TestOGNReportClock,TEST_OGN_REPORT_CLOCK))
+
+ifeq ($(TARGET_IS_LINUX)$(TARGET_IS_ANDROID),yn)
+TEST_OGN_RECONNECT_SOURCES = \
+	$(SRC)/Tracking/OGN/Glue.cpp \
+	$(SRC)/CollaborativeFlight/Core.cpp \
+	$(SRC)/Device/Driver/OGN/Aprs.cpp \
+	$(SRC)/Version.cpp \
+	$(TEST_SRC_DIR)/FakeLogFile.cpp \
+	$(TEST_SRC_DIR)/tap.c \
+	$(TEST_SRC_DIR)/TestOGNReconnect.cpp
+TEST_OGN_RECONNECT_DEPENDS = ASYNC EVENT LIBNET THREAD FLARM JSON GEO TIME MATH IO UTIL UNITS FMT
+$(eval $(call link-program,TestOGNReconnect,TEST_OGN_RECONNECT))
+endif
+
 TEST_LEASTSQUARES_SOURCES = \
 	$(SRC)/Math/LeastSquares.cpp \
 	$(SRC)/Math/XYDataStore.cpp \
@@ -390,6 +410,15 @@ TEST_WEATHER_OVERLAY_PAGE_PLACEMENT_DEPENDS = TIME UTIL
 $(eval $(call link-program,TestWeatherOverlayPagePlacement,TEST_WEATHER_OVERLAY_PAGE_PLACEMENT))
 
 ifeq ($(HAVE_HTTP),y)
+TEST_NAMES += TestTIMHotspots
+
+TEST_TIM_HOTSPOTS_SOURCES = \
+	$(SRC)/net/client/tim/Hotspots.cpp \
+	$(TEST_SRC_DIR)/tap.c \
+	$(TEST_SRC_DIR)/TestTIMHotspots.cpp
+TEST_TIM_HOTSPOTS_DEPENDS = JSON GEO MATH TIME FMT UTIL
+$(eval $(call link-program,TestTIMHotspots,TEST_TIM_HOTSPOTS))
+
 TEST_NAMES += TestEDL
 
 TEST_EDL_SOURCES = \
@@ -524,13 +553,18 @@ TEST_PROFILE_SOURCES = \
 	$(SRC)/Profile/InfoBoxConfig.cpp \
 	$(SRC)/Profile/PageProfile.cpp \
 	$(SRC)/Profile/Profile.cpp \
+	$(SRC)/Profile/DeviceConfig.cpp \
+	$(SRC)/Profile/SystemProfile.cpp \
+	$(SRC)/Profile/TrackingProfile.cpp \
+	$(SRC)/Device/Config.cpp \
+	$(SRC)/FLARM/Id.cpp \
 	$(SRC)/Profile/WeatherProfile.cpp \
 	$(TEST_SRC_DIR)/tap.c \
 	$(TEST_SRC_DIR)/FakeLogFile.cpp \
 	$(TEST_SRC_DIR)/FakeLanguage.cpp \
 	$(TEST_SRC_DIR)/PageOverlayTitleStub.cpp \
 	$(TEST_SRC_DIR)/TestProfile.cpp
-TEST_PROFILE_DEPENDS = PROFILE MATH IO OS UTIL
+TEST_PROFILE_DEPENDS = PROFILE MATH IO OS UTIL FMT
 $(eval $(call link-program,TestProfile,TEST_PROFILE))
 
 TEST_MAC_CREADY_SOURCES = \
@@ -1612,7 +1646,8 @@ $(eval $(call link-program,UploadFile,UPLOAD_FILE))
 RUN_TIM_CLIENT_SOURCES = \
 	$(SRC)/Version.cpp \
 	$(TEST_SRC_DIR)/RunTimClient.cpp
-RUN_TIM_CLIENT_DEPENDS = LIBCLIENT JSON LIBHTTP ASYNC OS LIBNET IO UTIL
+RUN_TIM_CLIENT_DEPENDS = \
+	LIBCLIENT JSON LIBHTTP ASYNC OS LIBNET IO GEO TIME MATH FMT UTIL
 $(eval $(call link-program,RunTimClient,RUN_TIM_CLIENT))
 
 RUN_WEGLIDE_CLIENT_SOURCES = \

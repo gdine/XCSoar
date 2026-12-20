@@ -62,6 +62,7 @@ struct MapLook {
   Pen contest_pens[3];
 
   MaskedIcon thermal_source_icon;
+  Pen hotspot_pen;
 
   MaskedIcon traffic_safe_icon;
   MaskedIcon traffic_warning_icon;

@@ -95,7 +95,7 @@ try {
 
   if (!login_sent) {
     std::random_device random;
-    callsign = OGN::MakeAprsCallsign(context.registration.c_str(), random());
+    callsign = OGN::MakeAprsCallsign(random());
 
     std::string login = "user " + callsign + " pass -1 vers XCSoar " +
       SanitizeToken(context.version);

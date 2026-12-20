@@ -55,6 +55,8 @@ bitmap_graphic IDB_LAUNCHER2 "launcher_640_2"
 bitmap_graphic IDB_LAUNCHER1_RGBA "launcher_640_rgba_1"
 bitmap_graphic IDB_LAUNCHER2_RGBA "launcher_640_rgba_2"
 #endif
+bitmap_graphic IDB_LAUNCHER_CONDOR "launcher_condor_640"
+bitmap_graphic IDB_LAUNCHER_CONDOR_RGBA "launcher_condor_640_rgba"
 bitmap_icon_scaled IDB_MAPSCALE_LEFT "scalearrow_left"
 bitmap_icon_scaled IDB_MAPSCALE_RIGHT "scalearrow_right"
 bitmap_icon_scaled IDB_CONTOUR_SPACING "contour_spacing_icon"

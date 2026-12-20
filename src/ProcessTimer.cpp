@@ -320,7 +320,17 @@ ProcessTimer() noexcept
 #ifdef HAVE_HTTP
     if (net_components->tim != nullptr &&
         CommonInterface::GetComputerSettings().weather.enable_tim)
-      net_components->tim->OnTimer(CommonInterface::Basic());
+      net_components->tim->OnTimer(CommonInterface::Basic(),
+                                  CommonInterface::Calculated());
+
+    if (net_components->hotspots != nullptr)
+      net_components->hotspots->OnTimer(
+        CommonInterface::Basic(),
+        CommonInterface::Calculated(),
+        CommonInterface::GetComputerSettings().weather.enable_hotspots &&
+        !is_simulator() &&
+        !(backend_components->replay &&
+          backend_components->replay->IsActive()));
 
     if (net_components->recent_climbs != nullptr)
       net_components->recent_climbs->OnTimer(

@@ -198,6 +198,8 @@ DeviceConfig::Clear() noexcept
   press_use = PressureUse::STATIC_ONLY;
   path.clear();
   bluetooth_mac.clear();
+  ogn_aprs_host = OGN_APRS_HOST;
+  ogn_aprs_port = OGN_APRS_PORT;
   driver_name.clear();
   enabled = true;
   sync_from_device = true;
@@ -325,7 +327,9 @@ DeviceConfig::GetPortName(char *buffer, size_t max_size) const noexcept
     return buffer;
 
   case PortType::OGN_APRS:
-    StringFormat(buffer, max_size, "OGN %s:%u", OGN_APRS_HOST, OGN_APRS_PORT);
+    StringFormat(buffer, max_size, "OGN %s:%u",
+                 ogn_aprs_host.empty() ? OGN_APRS_HOST : ogn_aprs_host.c_str(),
+                 ogn_aprs_port);
     return buffer;
   }
 

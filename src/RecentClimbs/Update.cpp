@@ -2,10 +2,12 @@
 // Copyright The XCSoar Project
 
 #include "Update.hpp"
+#include "Settings.hpp"
 #include "Engine/Waypoint/Waypoints.hpp"
 #include "Waypoint/Factory.hpp"
 #include "Waypoint/WaypointReaderSeeYou.hpp"
 #include "io/BufferedReader.hxx"
+#include "io/BufferedCsvReader.hpp"
 #include "io/MemoryReader.hxx"
 #include "util/SpanCast.hxx"
 #include "util/StringStrip.hxx"
@@ -13,13 +15,96 @@
 #include "Formatter/TimeFormatter.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <stdexcept>
 #include <unordered_set>
+#include <unordered_map>
 
 using std::string_view_literals::operator""sv;
 
 namespace RecentClimbs {
+
+std::string
+MakeIncrementalUrl(std::string_view url, std::string_view since)
+{
+  url = Strip(url);
+  if ((!url.starts_with("https://") && !url.starts_with("http://")) ||
+      url.find_first_of("\r\n") != url.npos)
+    throw std::runtime_error("Invalid recent climbs API URL");
+  if (since.size() > 128)
+    throw std::runtime_error("Invalid recent climbs since cursor");
+  std::string timestamp{since};
+  if (timestamp.ends_with("+00:00"))
+    timestamp.replace(timestamp.size() - 6, 6, "Z");
+  if (ParseISO8601Utc(timestamp) < std::chrono::system_clock::time_point{})
+    throw std::runtime_error("Recent climbs since cursor predates 1970");
+
+  url = url.substr(0, url.find('#'));
+  const auto query_start = url.find('?');
+  std::string result{url.substr(0, query_start)};
+  if (query_start != url.npos) {
+    auto query = url.substr(query_start + 1);
+    while (!query.empty()) {
+      const auto end = query.find('&');
+      const auto parameter = query.substr(0, end);
+      if (!parameter.empty() &&
+          parameter.substr(0, parameter.find('=')) != "since") {
+        result += result.find('?') == result.npos ? '?' : '&';
+        result += parameter;
+      }
+      if (end == query.npos)
+        break;
+      query.remove_prefix(end + 1);
+    }
+  }
+
+  result += result.find('?') == result.npos ? "?since=" : "&since=";
+  for (const char ch : since) {
+    if (ch == ':')
+      result += "%3A";
+    else if (ch == '+')
+      result += "%2B";
+    else if ((ch >= '0' && ch <= '9') || ch == '-' || ch == '.' ||
+             ch == 'T' || ch == 'Z')
+      result += ch;
+    else
+      throw std::runtime_error("Invalid recent climbs since cursor");
+  }
+  if (since.empty())
+    throw std::runtime_error("Missing recent climbs since cursor");
+  return result;
+}
+
+std::vector<Waypoint>
+Merge(const std::vector<Waypoint> &previous, std::vector<Waypoint> incoming,
+      std::chrono::system_clock::time_point now)
+{
+  std::vector<Waypoint> result;
+  std::unordered_map<std::string, std::size_t> indices;
+  const auto oldest = now -
+    std::chrono::minutes{RecentClimbsSettings::MAX_MAX_AGE};
+
+  const auto insert = [&](const Waypoint &wp) {
+    if (wp.shortname.empty() ||
+        !wp.recent_climb || !wp.recent_climb->observed)
+      throw std::runtime_error("Recent climb lacks a code or observation time");
+    if (*wp.recent_climb->observed < oldest)
+      return;
+
+    const auto [it, added] =
+      indices.try_emplace(wp.shortname, result.size());
+    if (added)
+      result.push_back(wp);
+    else
+      result[it->second] = wp;
+  };
+  for (const auto &wp : previous)
+    insert(wp);
+  for (const auto &wp : incoming)
+    insert(wp);
+  return result;
+}
 
 [[gnu::pure]]
 static bool
@@ -116,18 +201,38 @@ ParseMetadata(std::string_view comment)
 }
 
 std::vector<Waypoint>
-Parse(std::string_view body)
+Parse(std::string_view body, bool incremental)
 {
   const auto content = StripLeft(body);
   if (content.starts_with('<'))
     throw std::runtime_error("Received an HTML page instead of a CUP file "
                              "(is the file shared with \"Anyone with the link\"?)");
 
+  std::size_t expected = 0;
+  if (incremental) {
+    if (!body.starts_with("name,code,country,lat,lon,elev,style,"))
+      throw std::runtime_error("Invalid recent climbs API CUP header");
+
+    MemoryReader counter{AsBytes(body)};
+    BufferedReader csv{counter};
+    std::array<std::string_view, 14> columns;
+    ReadCsvRecord(csv, columns);
+    while (const auto count = ReadCsvRecord(csv, columns)) {
+      if (count == 1 && columns[0].empty())
+        continue;
+      if (count < 11)
+        throw std::runtime_error("Incomplete recent climbs API CUP record");
+      ++expected;
+    }
+  }
+
   Waypoints parsed;
   MemoryReader reader{AsBytes(body)};
   BufferedReader buffered{reader};
   ParseSeeYou(WaypointFactory{WaypointOrigin::NONE}, parsed, buffered);
   parsed.Optimise();
+  if (incremental && parsed.size() != expected)
+    throw std::runtime_error("Invalid recent climbs API CUP record");
 
   std::vector<Waypoint> result;
   result.reserve(parsed.size());

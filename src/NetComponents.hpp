@@ -44,6 +44,7 @@ struct NetComponents {
 
 #ifdef HAVE_HTTP
   const std::unique_ptr<TIM::Glue> tim;
+  const std::unique_ptr<TIM::Glue> hotspots;
   const std::unique_ptr<NOTAMGlue> notam;
 # ifdef HAVE_EDL
   const std::unique_ptr<EDL::DownloadGlue> edl;

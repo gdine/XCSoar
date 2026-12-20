@@ -52,6 +52,8 @@ private:
    */
   std::vector<RecentClimbs::Entry> current;
   std::vector<Waypoint> downloaded;
+  std::string since{RecentClimbs::INITIAL_SINCE};
+  std::string server_id;
   unsigned active_max_age = 0;
   double active_min_climb_rate = 0;
   std::chrono::system_clock::time_point next_expiry =
@@ -64,6 +66,10 @@ private:
    */
   std::optional<std::string> pending_body;
   std::string pending_url;
+  std::string pending_since;
+  std::string pending_server_id;
+  bool pending_has_more = false;
+  bool pending_reset = false;
 
 public:
   explicit RecentClimbsGlue(CurlGlobal &_curl,
@@ -84,7 +90,9 @@ private:
   void RemoveAll() noexcept;
   void Refresh(const RecentClimbsSettings &settings) noexcept;
 
-  Co::InvokeTask Download(std::string configured_url);
+  Co::InvokeTask Download(std::string configured_url,
+                          std::string requested_since,
+                          std::string previous_server_id);
   void OnCompletion(std::exception_ptr error) noexcept;
   void OnDownloadNotification() noexcept;
 };

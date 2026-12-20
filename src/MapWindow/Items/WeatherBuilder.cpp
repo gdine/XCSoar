@@ -69,3 +69,16 @@ MapItemListBuilder::AddThermals(std::span<const TIM::Thermal> thermals) noexcept
     list.append(new ThermalMapItem(source));
   }
 }
+
+void
+MapItemListBuilder::AddHotspots(
+  std::span<const TIM::Hotspot> hotspots) noexcept
+{
+  for (const auto &hotspot : hotspots) {
+    if (list.full())
+      break;
+
+    if (location.DistanceS(hotspot.location) <= range)
+      list.append(new HotspotMapItem(hotspot));
+  }
+}

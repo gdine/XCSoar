@@ -70,6 +70,115 @@ Valid(const Sample &p) noexcept
     p.altitude >= -1000 && p.altitude <= 20000 && Seconds(p.time) > 0;
 }
 
+static bool
+Discontinuous(const Sample &a, const Sample &b) noexcept
+{
+  const double dt = Elapsed(b.time, a.time);
+  return dt > 15 || std::abs(b.altitude - a.altitude) / dt > 50 ||
+    a.location.Distance(b.location) / dt > 150;
+}
+
+static constexpr double MIN_CLIMB_SECONDS = 60;
+
+static bool
+IsTurning(const Sample &previous, const Sample &current,
+          const Sample &reference, double bearing,
+          double reference_bearing) noexcept
+{
+  const double dt = Elapsed(current.time, reference.time);
+  const double speed = previous.location.Distance(current.location) /
+    Elapsed(current.time, previous.time);
+  const double turn = std::remainder(bearing - reference_bearing, 360);
+  return dt >= 5 && dt <= 15 && speed > 15. / 3.6 &&
+    std::abs(turn / dt) > 6;
+}
+
+CirclingModel::CirclingModel() noexcept
+  :score{std::log(0.80 * 0.942), std::log(0.20 * 0.093)} {}
+
+std::array<unsigned, 2>
+CirclingModel::Update(bool turning) noexcept
+{
+  static constexpr double transition[2][2] = {
+    {0.982, 0.018}, {0.030, 0.970},
+  };
+  static constexpr double emission[2][2] = {
+    {0.942, 0.058}, {0.093, 0.907},
+  };
+  std::array<unsigned, 2> previous;
+  std::array<double, 2> next;
+  for (unsigned target = 0; target < 2; ++target) {
+    const double a = score[0] + std::log(transition[0][target]);
+    const double b = score[1] + std::log(transition[1][target]);
+    const unsigned source = b > a;
+    previous[target] = source;
+    next[target] = (source ? b : a) + std::log(emission[target][turning]);
+  }
+  score = next;
+  return previous;
+}
+
+void
+LiveDetector::Reset() noexcept
+{
+  points.clear();
+  model = CirclingModel{};
+  circling_start.reset();
+  active = false;
+}
+
+void
+LiveDetector::Add(const Sample &sample)
+{
+  if (!Valid(sample))
+    throw std::runtime_error("Invalid collaborative flight fix");
+
+  if (!points.empty()) {
+    const double dt = Elapsed(sample.time, points.back().sample.time);
+    if (dt >= 0 && dt < 1)
+      return;
+    if (dt < 0 || Discontinuous(points.back().sample, sample))
+      Reset();
+  }
+
+  if (points.empty()) {
+    points.push_back({sample, 0});
+    circling_start = sample;
+    return;
+  }
+
+  auto &current = points.back();
+  current.bearing = current.sample.location.Bearing(sample.location).Degrees();
+  if (points.size() > 1) {
+    std::size_t reference_index = 0;
+    while (reference_index + 2 < points.size() &&
+           Elapsed(current.sample.time,
+                   points[reference_index + 1].sample.time) >= 5)
+      ++reference_index;
+
+    const auto &reference = points[reference_index];
+    const auto &previous = points[points.size() - 2];
+    const bool turning = IsTurning(previous.sample, current.sample,
+                                   reference.sample, current.bearing,
+                                   reference.bearing);
+    const auto paths = model.Update(turning);
+    if (paths[1] == 0)
+      circling_start = current.sample;
+
+    if (!model.IsCircling())
+      active = false;
+    else if (!active && circling_start &&
+             Elapsed(current.sample.time, circling_start->time) >
+               MIN_CLIMB_SECONDS &&
+             current.sample.altitude > circling_start->altitude)
+      active = true;
+
+    points.erase(points.begin(), points.begin() + reference_index);
+  }
+
+  points.push_back({sample, 0});
+}
+
 void
 Detector::Add(const Sample &sample)
 {
@@ -94,10 +203,7 @@ Detector::Detect(Clock::time_point now)
   for (std::size_t i = 1; i <= points.size(); ++i) {
     bool split = i == points.size();
     if (!split) {
-      const double dt = Elapsed(points[i].time, points[i - 1].time);
-      split = dt > 15 ||
-        std::abs(points[i].altitude - points[i - 1].altitude) / dt > 50 ||
-        points[i - 1].location.Distance(points[i].location) / dt > 150;
+      split = Discontinuous(points[i - 1], points[i]);
     }
     if (split) {
       auto detected = DetectSegment(
@@ -123,17 +229,7 @@ Detector::DetectSegment(std::span<const Sample> points, Clock::time_point now)
   bearings.back() = bearings[n - 2];
 
   /* Same two-state circling model as the Python IGC detector. */
-  static constexpr double initial[2] = {0.80, 0.20};
-  static constexpr double transition[2][2] = {
-    {0.982, 0.018}, {0.030, 0.970},
-  };
-  static constexpr double emission[2][2] = {
-    {0.942, 0.058}, {0.093, 0.907},
-  };
-  std::array<double, 2> score{
-    std::log(initial[0] * emission[0][0]),
-    std::log(initial[1] * emission[1][0]),
-  };
+  CirclingModel model;
   std::vector<std::array<unsigned, 2>> previous(n);
   std::size_t reference = 0;
   for (std::size_t i = 1; i < n; ++i) {
@@ -141,25 +237,13 @@ Detector::DetectSegment(std::span<const Sample> points, Clock::time_point now)
            Elapsed(points[i].time, points[reference + 1].time) >= 5)
       ++reference;
 
-    const double dt = Elapsed(points[i].time, points[reference].time);
-    const double speed = points[i - 1].location.Distance(points[i].location) /
-      Elapsed(points[i].time, points[i - 1].time);
-    const double turn = std::remainder(bearings[i] - bearings[reference], 360);
-    const unsigned observation = dt >= 5 && dt <= 15 &&
-      speed > 15. / 3.6 && std::abs(turn / dt) > 6;
-    std::array<double, 2> next;
-    for (unsigned target = 0; target < 2; ++target) {
-      const double a = score[0] + std::log(transition[0][target]);
-      const double b = score[1] + std::log(transition[1][target]);
-      const unsigned source = b > a;
-      previous[i][target] = source;
-      next[target] = (source ? b : a) +
-        std::log(emission[target][observation]);
-    }
-    score = next;
+    const bool observation =
+      IsTurning(points[i - 1], points[i], points[reference],
+                bearings[i], bearings[reference]);
+    previous[i] = model.Update(observation);
   }
   std::vector<unsigned> state(n);
-  state.back() = score[1] > score[0];
+  state.back() = model.IsCircling();
   for (std::size_t i = n - 1; i > 0; --i)
     state[i - 1] = previous[i][state[i]];
 
@@ -171,7 +255,7 @@ Detector::DetectSegment(std::span<const Sample> points, Clock::time_point now)
       const auto &first = points[*entry], &last = points[i];
       const double duration = Elapsed(last.time, first.time);
       if (last.time <= now - LOOKAHEAD && first.time > last_emitted &&
-          duration > 60 &&
+          duration > MIN_CLIMB_SECONDS &&
           duration <= std::chrono::duration<double>(MAX_CLIMB_DURATION).count() &&
           last.altitude > first.altitude &&
           !(this->points.size() == MAX_SAMPLES &&

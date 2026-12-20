@@ -206,15 +206,23 @@ SVG_LAUNCH = Data/graphics/launcher.svg Data/graphics/launcher_red.svg
 PNG_LAUNCH_640 = $(patsubst Data/graphics/%.svg,$(DATA)/graphics/%_640.png,$(SVG_LAUNCH))
 BMP_LAUNCH_FLY_640 = $(PNG_LAUNCH_640:.png=_1.bmp)
 BMP_LAUNCH_SIM_640 = $(PNG_LAUNCH_640:.png=_2.bmp)
+PNG_LAUNCH_CONDOR_SOURCE = $(DATA)/graphics/launcher_condor_source_640.png
+BMP_LAUNCH_CONDOR = $(DATA)/graphics/launcher_condor_640.bmp
 
-BMP_LAUNCH_ALL = $(BMP_LAUNCH_FLY_640) $(BMP_LAUNCH_SIM_640)
+BMP_LAUNCH_ALL = $(BMP_LAUNCH_FLY_640) $(BMP_LAUNCH_SIM_640) \
+	$(BMP_LAUNCH_CONDOR)
 
 # render from SVG to PNG
 $(eval $(call rsvg-convert,$(PNG_LAUNCH_640),$(DATA)/graphics/%_640.png,Data/graphics/%.svg,--width=640))
+$(PNG_LAUNCH_CONDOR_SOURCE): Data/graphics/launcher_condor.svg | \
+	$(DATA)/graphics/dirstamp
+	@$(NQ)echo "  SVG     $@"
+	$(Q)rsvg-convert --width=640 $< -o $@
 
 # split into two uncompressed 8-bit BMPs (single 'convert' operation)
 $(eval $(call convert-to-bmp-half,$(BMP_LAUNCH_FLY_640),%_1.bmp,%.png,-background white))
 $(BMP_LAUNCH_SIM_640): $(BMP_LAUNCH_FLY_640)
+$(eval $(call convert-to-bmp-white,$(BMP_LAUNCH_CONDOR),%_640.bmp,$(PNG_LAUNCH_CONDOR_SOURCE)))
 
 # back to PNG
 
@@ -226,12 +234,16 @@ $(PNG_LAUNCH_ALL): %.png: %.bmp
 # These go into graphics2/ because LinkResources.pl loads bitmap_graphic from there
 PNG_LAUNCH_FLY_640_RGBA = $(patsubst $(DATA)/graphics/%.png,$(DATA)/graphics2/%_rgba_1.png,$(PNG_LAUNCH_640))
 PNG_LAUNCH_SIM_640_RGBA = $(patsubst $(DATA)/graphics/%.png,$(DATA)/graphics2/%_rgba_2.png,$(PNG_LAUNCH_640))
+PNG_LAUNCH_CONDOR_RGBA = $(DATA)/graphics2/launcher_condor_640_rgba.png
 
 $(PNG_LAUNCH_FLY_640_RGBA): $(DATA)/graphics2/%_rgba_1.png: $(DATA)/graphics/%.png | $(DATA)/graphics2/dirstamp
 	@$(NQ)echo "  CROP    $@"
 	@$(NQ)echo "  CROP    $(@:_rgba_1.png=_rgba_2.png)"
 	$(Q)$(IM_CONVERT) $< -crop '50%x100%' +repage -scene 1 $(@:_rgba_1.png=_rgba_%d.png)
 $(PNG_LAUNCH_SIM_640_RGBA): $(PNG_LAUNCH_FLY_640_RGBA)
+$(PNG_LAUNCH_CONDOR_RGBA): $(PNG_LAUNCH_CONDOR_SOURCE) | $(DATA)/graphics2/dirstamp
+	@$(NQ)echo "  CONVERT $@"
+	$(Q)$(IM_CONVERT) $< $@
 
 ####### sounds
 
@@ -345,7 +357,8 @@ RESOURCE_FILES += $(PNG_TITLE_110_RGBA) $(PNG_TITLE_320_RGBA) $(PNG_TITLE_640_RG
 RESOURCE_FILES += $(PNG_TITLE_WHITE_320_RGBA)
 RESOURCE_FILES += $(PNG_TITLE_WHITE_640_RGBA)
 RESOURCE_FILES += $(BMP_LAUNCH_ALL)
-RESOURCE_FILES += $(PNG_LAUNCH_FLY_640_RGBA) $(PNG_LAUNCH_SIM_640_RGBA)
+RESOURCE_FILES += $(PNG_LAUNCH_FLY_640_RGBA) $(PNG_LAUNCH_SIM_640_RGBA) \
+	$(PNG_LAUNCH_CONDOR_RGBA)
 
 RESOURCE_FILES += $(RAW_SOUNDS)
 

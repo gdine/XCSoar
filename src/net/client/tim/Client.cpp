@@ -3,10 +3,13 @@
 
 #include "Client.hpp"
 #include "Thermal.hpp"
+#include "Hotspots.hpp"
 #include "lib/curl/CoStreamRequest.hxx"
 #include "lib/curl/Easy.hxx"
 #include "lib/curl/Setup.hxx"
+#include "lib/curl/Slist.hxx"
 #include "json/ParserOutputStream.hxx"
+#include "util/SpanCast.hxx"
 
 #include <stdexcept>
 
@@ -33,6 +36,65 @@ ParseThermalMapLocation(const boost::json::object &json)
 } // namespace
 
 namespace TIM {
+
+namespace {
+
+class HotspotResponse final : public OutputStream {
+public:
+  std::string body;
+
+  void Write(std::span<const std::byte> data) override {
+    if (data.size() > 8 * 1024 * 1024 - body.size())
+      throw std::runtime_error("Hotspot response exceeds size limit");
+    body.append(ToStringView(data));
+  }
+};
+
+Co::Task<std::string>
+DownloadHotspotResponse(CurlGlobal &curl, const std::string &url,
+                        bool thermalmap)
+{
+  CurlSlist headers;
+  if (thermalmap)
+    headers.Append("X-Requested-With: thermalmap");
+
+  CurlEasy easy{url.c_str()};
+  Curl::Setup(easy);
+  easy.SetFailOnError();
+  easy.SetConnectTimeout(15);
+  easy.SetTimeout(60);
+  easy.SetRequestHeaders(headers.Get());
+  if (thermalmap)
+    easy.SetOption(CURLOPT_REFERER,
+                   "https://www.thermalmap.info/thermalmap.php");
+
+  HotspotResponse output;
+  const auto response =
+    co_await Curl::CoStreamRequest(curl, std::move(easy), output);
+  if (response.status != 200)
+    throw std::runtime_error("Unexpected hotspot HTTP status");
+  if (output.body.empty())
+    throw std::runtime_error(thermalmap
+                             ? "Empty Thermalmap hotspot response"
+                             : "Empty Open-Meteo wind response");
+  co_return std::move(output.body);
+}
+
+} // namespace
+
+Co::Task<std::vector<Hotspot>>
+GetHotspots(CurlGlobal &curl, HotspotRequest request)
+{
+  auto sectors = request.WindSectors();
+  if (!sectors) {
+    const auto wind_url = request.WindURL();
+    const auto forecast = co_await DownloadHotspotResponse(curl, wind_url, false);
+    sectors = ParseHotspotWind(forecast, request.time);
+  }
+  const auto hotspot_url = request.HotspotURL(*sectors);
+  const auto body = co_await DownloadHotspotResponse(curl, hotspot_url, true);
+  co_return ParseHotspots(body, request.location);
+}
 
 static auto
 tag_invoke(boost::json::value_to_tag<Thermal>,

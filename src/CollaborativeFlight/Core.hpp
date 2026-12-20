@@ -5,6 +5,7 @@
 
 #include "Geo/GeoPoint.hpp"
 
+#include <array>
 #include <chrono>
 #include <optional>
 #include <span>
@@ -29,6 +30,33 @@ struct Climb {
   double base, top, rate;
 
   std::string Id(std::string_view client) const;
+};
+
+class CirclingModel {
+  std::array<double, 2> score;
+
+public:
+  CirclingModel() noexcept;
+  std::array<unsigned, 2> Update(bool turning) noexcept;
+  bool IsCircling() const noexcept { return score[1] > score[0]; }
+};
+
+/** Provisional current state of the same model, without future lookahead. */
+class LiveDetector {
+  struct Point {
+    Sample sample;
+    double bearing;
+  };
+
+  std::vector<Point> points;
+  CirclingModel model;
+  std::optional<Sample> circling_start;
+  bool active = false;
+
+public:
+  void Add(const Sample &sample);
+  void Reset() noexcept;
+  bool IsClimbing() const noexcept { return active; }
 };
 
 /** Bounded, fixed-lag circling HMM, similar to RecentClimbs' IGC detector. */

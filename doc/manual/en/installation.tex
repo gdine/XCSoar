@@ -333,12 +333,27 @@ created/modified while XCSoar is running, such as task files
 \section{Running XCSoar}
 %\subsection*{Fly and simulator modes}
 
-Two modes are available inside the XCSoar application: 
+Three modes are available inside the XCSoar application:
 \begin{description}
 \item[FLY] This mode is used when actually flying.  The simulator is 
   disabled and serial communications are active. 
 \item[SIM] This starts XCSoar in simulator mode, no serial communications
   are attempted.
+\item[CONDOR] This uses position data from Condor, independently of SIM mode,
+  with a separate \texttt{Condor.prf} profile. On first use, XCSoar connects
+  to Condor NMEA data using the Condor driver and TCP client port 4353.
+  The default address is \texttt{127.0.0.1}; if Condor runs on another
+  computer, set the device's IP address to that computer's address.
+  The profile also configures an OGN traffic receiver for
+  \texttt{aprsc.duckdns.org:14581}, Recent climbs at
+  \url{https://recentclimbs.duckdns.org:8443/api/climbs.cup}, and OGN APRS
+  tracking at \texttt{aprsc.duckdns.org:14581}. The OGN service can upload
+  valid simulator positions without a real GPS fix, regardless of mode.
+  Missing OGN login and FLARM ID fields are generated once and saved in this
+  profile; both remain
+  editable. Random IDs can collide with real aircraft IDs, so use them only
+  with a simulator server isolated from live aviation traffic. The Condor
+  profile can be configured independently of the normal profile.
 \end{description}
 Quitting from this prompt leaves the profile file unchanged, including
 when XCSoar was started with \verb|-profile=...|.

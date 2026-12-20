@@ -65,12 +65,12 @@
 #endif
 #ifdef HAVE_TRACKING
 #include "Panels/CloudConfigPanel.hpp"
+#include "Panels/OGNPushConfigPanel.hpp"
 #include "Panels/RecentClimbsConfigPanel.hpp"
 #endif
 
 #ifdef HAVE_HTTP
 #include "Panels/WeatherConfigPanel.hpp"
-#include "Panels/CollaborativeFlightConfigPanel.hpp"
 #endif
 #include "Panels/RaspConfigPanel.hpp"
 #ifdef HAVE_PCMET
@@ -163,7 +163,7 @@ static constexpr TabMenuPage online_pages[] = {
 #endif
 #ifdef HAVE_HTTP
   { N_("Recent climbs"), CreateRecentClimbsConfigPanel },
-  { N_("Collaborative flight"), CreateCollaborativeFlightConfigPanel },
+  { N_("Hotspots"), CreateHotspotsConfigPanel },
 #endif
 #ifdef HAVE_SKYLINES_TRACKING
   { "SkyLines", CreateSkyLinesConfigPanel },
@@ -171,6 +171,7 @@ static constexpr TabMenuPage online_pages[] = {
   { "WeGlide", CreateWeGlideConfigPanel },
 #ifdef HAVE_TRACKING
   { "XCSoar Cloud", CreateCloudConfigPanel },
+  { "OGN APRS", CreateOGNPushConfigPanel },
 #endif
   { nullptr, nullptr }
 };

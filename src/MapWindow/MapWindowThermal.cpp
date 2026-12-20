@@ -10,7 +10,11 @@
 #ifdef HAVE_HTTP
 #include "net/client/tim/Glue.hpp"
 #include "net/client/tim/Thermal.hpp"
+#include "net/client/tim/Hotspots.hpp"
 #endif
+#include "Screen/Layout.hpp"
+
+#include <algorithm>
 
 template<typename T>
 static void
@@ -72,5 +76,30 @@ MapWindow::DrawThermalEstimate(Canvas &canvas) const noexcept
       if (auto p = render_projection.GeoToScreenIfVisible(i.location))
         look.thermal_source_icon.Draw(canvas, *p);
   }
+#endif
+}
+
+void
+MapWindow::DrawHotspots(Canvas &canvas) const noexcept
+{
+#ifdef HAVE_HTTP
+  if (render_projection.GetMapScale() <= 4000 &&
+      hotspots_glue != nullptr &&
+      GetComputerSettings().weather.enable_hotspots) {
+    const auto lock = hotspots_glue->Lock();
+    canvas.Select(look.hotspot_pen);
+    canvas.SelectHollowBrush();
+    for (const auto &i : hotspots_glue->GetHotspots())
+      if (auto p = render_projection.GeoToScreenIfVisible(i.location)) {
+        // Website weighting, bounded to keep the whole symbol selectable.
+        const auto radius = std::clamp(
+          render_projection.DistanceMetersToPixels(i.weight.value_or(4) * 25),
+          double(Layout::Scale(4)), double(Layout::GetHitRadius()));
+        canvas.DrawCircle(*p, static_cast<unsigned>(radius));
+        canvas.DrawCircle(*p, Layout::Scale(1));
+      }
+  }
+#else
+  (void)canvas;
 #endif
 }

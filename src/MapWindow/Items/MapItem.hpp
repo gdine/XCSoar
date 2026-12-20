@@ -15,6 +15,7 @@
 #include "Engine/Route/ReachResult.hpp"
 #include "Engine/Route/WaypointReachability.hpp"
 #include "Tracking/SkyLines/Features.hpp"
+#include "net/client/tim/Hotspots.hpp"
 #include "util/StaticString.hxx"
 
 #ifdef HAVE_NOAA
@@ -39,6 +40,7 @@ struct MapItem
 #endif
     AIRSPACE,
     THERMAL,
+    HOTSPOT,
     WAYPOINT,
     TRAFFIC,
     OVERLAY,
@@ -203,4 +205,12 @@ struct ThermalMapItem: public MapItem
 
   ThermalMapItem(const ThermalSource &_thermal)
     :MapItem(Type::THERMAL), thermal(_thermal) {}
+};
+
+struct HotspotMapItem final : MapItem {
+  // Keep the selected statistics valid across asynchronous cache updates.
+  TIM::Hotspot hotspot;
+
+  explicit HotspotMapItem(const TIM::Hotspot &_hotspot)
+    :MapItem(Type::HOTSPOT), hotspot(_hotspot) {}
 };

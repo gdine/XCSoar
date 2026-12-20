@@ -7,11 +7,15 @@
 #include "thread/Mutex.hxx"
 #include "event/DeferEvent.hxx"
 #include "time/PeriodClock.hpp"
+#include "time/BrokenDateTime.hpp"
+#include "Geo/GeoPoint.hpp"
+#include "ui/event/Notify.hpp"
 
+#include <optional>
 #include <vector>
 
 struct NMEAInfo;
-struct GeoPoint;
+struct DerivedInfo;
 class CurlGlobal;
 
 /**
@@ -20,20 +24,33 @@ class CurlGlobal;
 namespace TIM {
 
 struct Thermal;
+struct Hotspot;
+struct HotspotRequest;
 
 class Glue {
+public:
+  enum class Source { LIVE, HOTSPOTS };
+
+private:
   CurlGlobal &curl;
+  const Source source;
 
   PeriodClock clock;
 
   mutable Mutex mutex;
 
   std::vector<Thermal> thermals;
+  std::vector<Hotspot> hotspots;
+  std::optional<GeoPoint> hotspot_centre;
+  BrokenDateTime valid_until = BrokenDateTime::Invalid();
+  std::chrono::steady_clock::time_point expires{};
+  bool update_failed = false;
 
   Net::AsyncTask task;
+  UI::Notify notify{[this]{ OnNotification(); }};
 
 public:
-  explicit Glue(CurlGlobal &_curl) noexcept;
+  explicit Glue(CurlGlobal &_curl, Source _source = Source::LIVE) noexcept;
   ~Glue() noexcept;
 
   void BeginShutdown() noexcept;
@@ -49,11 +66,18 @@ public:
     return thermals;
   }
 
-  void OnTimer(const NMEAInfo &basic) noexcept;
+  /** Must hold Lock() while accessing the returned reference. */
+  const auto &GetHotspots() const noexcept {
+    return hotspots;
+  }
+
+  void OnTimer(const NMEAInfo &basic, const DerivedInfo &calculated,
+               bool enabled = true) noexcept;
 
 private:
-  Co::InvokeTask Start(const GeoPoint &location);
+  Co::InvokeTask Start(HotspotRequest request);
   void OnCompletion(std::exception_ptr error) noexcept;
+  void OnNotification() noexcept;
 };
 
 } // namespace TIM

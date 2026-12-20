@@ -7,6 +7,7 @@ LIBCLIENT_SOURCES = \
 	$(SRC)/net/client/FlarmHub/Client.cpp \
 	$(SRC)/net/client/SyncHttp.cpp \
 	$(SRC)/net/client/tim/Client.cpp \
+	$(SRC)/net/client/tim/Hotspots.cpp \
 	$(SRC)/net/client/xctherm/Http.cpp \
 	$(SRC)/net/client/WeGlide/AircraftCache.cpp \
 	$(SRC)/net/client/WeGlide/AircraftList.cpp \

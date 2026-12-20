@@ -1,5 +1,7 @@
 Version 7.46 - not yet released
 * android
+  - use a Christmas-green start background in TESTING builds to
+    distinguish them from the standard app
   - lay the cards, the text and the buttons on the InfoBox arrange
     page and the InfoBox Sets editor below the area that opens the
     notification shade
@@ -14,8 +16,8 @@ Version 7.46 - not yet released
     the display cutout, the system bars (even while full screen
     hides them) and the rounded corners cannot hide a title or a
     button. The Fly/Simulator start screen may fill the screen
-    with its background; Quit, Fly, Simulator and the version stay
-    in the safe area #2466
+    with its background; Quit, Fly, Simulator, Condor and the version
+    stay in the safe area #2466
   - use built-in IMU and log to NMEA logger if enabled
   - use built-in GNSS sensor data to write GPRMC and GPGGA sentences
     to NMEA log, if satellite coverage is sufficient and NMEA logger
@@ -99,6 +101,15 @@ Version 7.46 - not yet released
   - add TextSize input events (up/down/show) so UI text size can be
     changed in flight; default keys T and S step by 5%
 * weather
+  - add an opt-in Hotspots service with hourly historical hotspot
+    updates for a 100 km area, filtered by XCSoar's selected navigation
+    wind (falling back to Open-Meteo wind at 120 m in FLY mode) and the
+    next two UTC hours; support Condor's simulated date/time
+    with XCSoar's navigation wind and retry failed downloads after one
+    minute and recenter after 50 km of travel; add selectable weighted
+    circles with historical statistics
+    and wind, UTC-hour and monthly distributions; keep airspace files
+    unchanged
   - fill Max. temp. in the flight setup dialog from the DWD forecast
     for the day, fetched once daily in the background from the
     nearest MOSMIX station; a value entered by hand takes precedence
@@ -180,9 +191,9 @@ Version 7.46 - not yet released
     hourly tick marks) so successive flights without relaunch no
     longer overlay each other or mix terrain on the same X axis
 * FLARM
-  - add optional traffic snail trails on the map, using the glider's
-    trail length, colours and line/dot styles; enable Traffic trails
-    in Gauges / Traffic
+  - add traffic snail trails on the map, using the glider's trail length,
+    colours and line/dot styles; on by default and configurable in
+    Gauges / Traffic
   - ignore repeated online traffic reports when colouring traffic
     trails, so refreshed timestamps do not replace climb with zero
   - retain lost traffic trails for one hour after the last report,
@@ -197,8 +208,8 @@ Version 7.46 - not yet released
     ones; Manage sets the horizontal and vertical ranges
   - add the "OGN traffic receiver" port type (Config → Devices):
     receive OGN traffic from aprs.glidernet.org over 4G, log in with
-    a callsign derived from the glider registration (F-CGCN →
-    F0CGCN-0..15), follow the glider with the server range filter,
+    a random XCS####-n callsign (n=0..9) on every connection,
+    follow the glider with the server range filter,
     show gliders up to 200 km and other aircraft up to 10 km, skip
     the own glider and SafeSky relays; Manage sets the ranges
   - download flights from a PowerFLARM Flex or Fusion over the
@@ -232,6 +243,10 @@ Version 7.46 - not yet released
     forecast temperature is changed after a measurement above
     9900 m #3218
 * devices
+  - preset missing FLY profile settings for Recent climbs and OGN APRS,
+    and add an OGN receiver in a never-configured slot if available;
+    preserve existing choices, including disabled settings
+  - allow entering any TCP or UDP port number in the device editor
   - fix Condor 3 Spectate showing altitude about 40 m (136 ft) too low #3055
   - ignore Condor 3 UDP electronic vario, altimeter, airspeed,
     heading, and ground speed so they cannot override NMEA GPS and
@@ -269,6 +284,11 @@ Version 7.46 - not yet released
   - fix a TCP client device to "localhost" failing with "Connection
     refused" when the server listens on IPv4 only (e.g. CCAS); try
     every address the name resolves to #3164
+* simulator
+  - add a CONDOR startup mode with its own profile, receiving Condor
+    NMEA data through a TCP client and generating editable OGN identity
+    fields for an isolated simulator server; upload Condor positions and
+    exclude the configured own OGN identity from received traffic
 * dialogs
   - show each repository file as its name and its description, and
     download every ticked file together; Countries and Search narrow
@@ -467,27 +487,18 @@ Version 7.46 - not yet released
     pixels, by refusing a size below 320x240 (240x320 when
     taller than wide) #2110
 * data files
-  - keep waypoint icons and labels, including recent and collaborative
-    climbs, visible above own-aircraft and traffic snail trails
-  - name collaborative climbs with an editable public identity (up to ten
-    Unicode characters) and a five-character hash instead of long internal
-    IDs; requires updating the supplied Google Apps Script receiver
-  - display collaborative climbs independently of Recent climbs, with a
-    separate CUP link, download interval, maximum age and minimum climb
-    rate; either service can run alone or both together, using the same
-    thermal icons and colours
-  - add the optional "Collaborative flight" service: detect your own
-    climbs on an idle-priority worker, queue summaries offline for
-    24 hours and upload them every three minutes (configurable) to a
-    Google Apps Script receiver for a shared Drive folder; includes
-    retry/deduplication and optional transfer logging
-  - fix Collaborative flight uploads failing because Android's network
-    library does not support the desktop credential-file option
+  - keep waypoint icons and labels, including recent climbs, visible
+    above own-aircraft and traffic snail trails
+  - send OGN APRS positions every second during a detected climb,
+    reverting to the normal interval when circling ends
+  - upload valid OGN APRS positions without requiring a real GPS fix,
+    including simulator and replay positions
   - add the "Recent climbs" service (Config → Services): download a
-    publicly shared CUP file (a Google Drive share link is
-    converted automatically) every few minutes and show its climbs
-    as temporary waypoints, adding new climbs and removing those no
-    longer listed; choose a maximum age of 15 to 1,440 minutes
+    CUP feed from recentclimbs.duckdns.org every few minutes, using the
+    server's since cursor to merge new observations without losing
+    previously received climbs; retry failed updates without skipping
+    data and replace previous Google Drive links with the API endpoint;
+    choose a maximum age of 15 to 1,440 minutes
     (60 by default), with thermal-velocity colour coding inspired by
     Meteo-Parapente and a minimum climb-rate filter in m/s or ft/min
     according to altitude units; the climbs are never saved to waypoint files
@@ -495,11 +506,8 @@ Version 7.46 - not yet released
     task, polar or flight log when a temporary file cannot be
     created #3256
 * documentation
-  - explain collaborative public identities, readable climb names and
-    receiver upgrades
-  - describe independent collaborative-climb display and its filters
-  - describe Collaborative flight and provide a Google Drive receiver
-    with deployment, privacy and offline retry instructions
+  - describe the FLY profile defaults and shared SIM settings
+  - describe the automatic OGN APRS climb reporting interval
   - describe the Recent climbs service, age and minimum climb-rate filters,
     and climb-rate colours
   - describe traffic snail trails, one-hour retention, climb-rate

@@ -15,6 +15,24 @@ class RasterTerrain;
 
 namespace RecentClimbs {
 
+inline constexpr std::string_view INITIAL_SINCE = "1970-01-01T00:00:00Z";
+
+/**
+ * Build an API query, replacing any existing since parameter and escaping
+ * the UTC cursor (including fractional seconds and a +00:00 suffix).
+ */
+std::string
+MakeIncrementalUrl(std::string_view url, std::string_view since);
+
+/**
+ * Merge an incremental CUP response by its stable CUP code. Entries absent
+ * from a response are retained for the maximum configurable observation age.
+ * Throws on missing observation times/codes; leaves the previous cache intact.
+ */
+std::vector<Waypoint>
+Merge(const std::vector<Waypoint> &previous, std::vector<Waypoint> incoming,
+      std::chrono::system_clock::time_point now);
+
 /**
  * Convert a Google Drive share link ("…/file/d/ID/view",
  * "…/open?id=ID", "…/uc?id=ID") to a direct download URL.  Any other
@@ -31,9 +49,11 @@ ResolveDownloadUrl(std::string_view url) noexcept;
  *
  * Throws on error, including when the response is an HTML page
  * (e.g. a Google Drive login page for a file that is not shared).
+ * Incremental responses also require a CUP header and reject skipped rows
+ * so a malformed observation cannot be lost when advancing the cursor.
  */
 std::vector<Waypoint>
-Parse(std::string_view body);
+Parse(std::string_view body, bool incremental = false);
 
 struct Selection {
   std::vector<Waypoint> climbs;

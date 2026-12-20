@@ -294,6 +294,28 @@ Draw(Canvas &canvas, PixelRect rc,
 
 static void
 Draw(Canvas &canvas, PixelRect rc,
+     const HotspotMapItem &item,
+     const TwoTextRowsRenderer &row_renderer, const MapLook &look)
+{
+  const unsigned height = rc.GetHeight();
+  const PixelPoint pt(rc.left + height / 2, rc.top + height / 2);
+  canvas.Select(look.hotspot_pen);
+  canvas.SelectHollowBrush();
+  canvas.DrawCircle(pt, Layout::Scale(6));
+  canvas.DrawCircle(pt, Layout::Scale(1));
+  rc.left += height + Layout::GetTextPadding();
+
+  row_renderer.DrawFirstRow(canvas, rc, _("Historical hotspot"));
+  StaticString<128> buffer;
+  buffer.Format("%s: %s", _("Avg. lift"),
+                FormatUserVerticalSpeed(item.hotspot.climb_rate).c_str());
+  if (item.hotspot.rating)
+    buffer.AppendFormat(" - %s: %.0f", _("Rating"), *item.hotspot.rating);
+  row_renderer.DrawSecondRow(canvas, rc, buffer);
+}
+
+static void
+Draw(Canvas &canvas, PixelRect rc,
      const TaskOZMapItem &item,
      const TwoTextRowsRenderer &row_renderer,
      const TaskLook &look, const AirspaceLook &airspace_look,
@@ -503,6 +525,11 @@ MapItemListRenderer::Draw(Canvas &canvas, const PixelRect rc,
 
   case MapItem::Type::THERMAL:
     ::Draw(canvas, rc, (const ThermalMapItem &)item, utc_offset,
+           row_renderer, look);
+    break;
+
+  case MapItem::Type::HOTSPOT:
+    ::Draw(canvas, rc, static_cast<const HotspotMapItem &>(item),
            row_renderer, look);
     break;
 

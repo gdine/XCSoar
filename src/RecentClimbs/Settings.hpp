@@ -13,6 +13,8 @@
  * them as temporary waypoints.
  */
 struct RecentClimbsSettings {
+  static constexpr const char *DEFAULT_URL =
+    "https://recentclimbs.duckdns.org/api/climbs.cup";
   static constexpr std::chrono::seconds DEFAULT_INTERVAL{std::chrono::minutes{3}};
   static constexpr std::chrono::seconds MIN_INTERVAL{std::chrono::minutes{1}};
   static constexpr std::chrono::seconds MAX_INTERVAL{std::chrono::minutes{60}};
@@ -25,7 +27,7 @@ struct RecentClimbsSettings {
   bool enabled = false;
 
   /**
-   * Google Drive share link or direct HTTP(S) URL of the CUP file.
+   * Recent-climbs API endpoint, or a CUP file link for collaborative flight.
    */
   std::string url;
 
@@ -41,7 +43,7 @@ struct RecentClimbsSettings {
 
   void SetDefaults() noexcept {
     enabled = false;
-    url.clear();
+    url = DEFAULT_URL;
     interval = DEFAULT_INTERVAL;
     max_age = DEFAULT_MAX_AGE;
     min_climb_rate = 0;

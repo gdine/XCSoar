@@ -155,8 +155,10 @@ OpenPortInternal(EventLoop &event_loop, Cares::Channel &cares,
 
   case DeviceConfig::PortType::OGN_APRS:
     return std::make_unique<TCPClientPort>(event_loop, cares,
-                                           DeviceConfig::OGN_APRS_HOST,
-                                           DeviceConfig::OGN_APRS_PORT,
+                                           config.ogn_aprs_host.empty()
+                                             ? DeviceConfig::OGN_APRS_HOST
+                                             : config.ogn_aprs_host.c_str(),
+                                           config.ogn_aprs_port,
                                            listener, handler);
 
   case DeviceConfig::PortType::SPECTATE_FILE: {

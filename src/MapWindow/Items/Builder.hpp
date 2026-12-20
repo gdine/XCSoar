@@ -24,7 +24,7 @@ class RasterTerrain;
 class ProtectedRoutePlanner;
 struct ComputerSettings;
 class NOAAStore;
-namespace TIM { struct Thermal; }
+namespace TIM { struct Thermal; struct Hotspot; }
 
 class MapItemListBuilder
 {
@@ -55,6 +55,7 @@ public:
                    const MoreData &basic, const DerivedInfo &calculated);
 
   void AddThermals(std::span<const TIM::Thermal> thermals) noexcept;
+  void AddHotspots(std::span<const TIM::Hotspot> hotspots) noexcept;
 
   void AddWeatherStations(NOAAStore &store);
 };

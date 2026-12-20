@@ -18,6 +18,8 @@
 #include "Simulator.hpp"
 #include "Resources.hpp"
 
+#include <algorithm>
+
 /**
  * This window's position in the main window coordinate system.
  */
@@ -35,8 +37,8 @@ GetWindowRectInRoot(const Window &window) noexcept
 
 /**
  * The main window's safe area, in this window's client coordinates.
- * The gradient may fill the whole window; Quit, Fly, Simulator and
- * the version string stay in this rectangle.
+ * The gradient may fill the whole window; Quit, Fly, Simulator,
+ * Condor and the version string stay in this rectangle.
  */
 [[gnu::pure]]
 static PixelRect
@@ -77,6 +79,14 @@ SimulatorPromptWindow::OnCreate()
                     std::make_unique<BitmapButtonRenderer>(sim_bitmap, true),
                     [this](){ callback(Result::SIMULATOR); });
 
+  if (have_condor_button) {
+    condor_bitmap.Load(IDB_LAUNCHER_CONDOR_RGBA);
+    condor_button.Create(*this, rc, style,
+                         std::make_unique<BitmapButtonRenderer>(
+                           condor_bitmap, true),
+                         [this](){ callback(Result::CONDOR); });
+  }
+
   if (have_quit_button)
     quit_button.Create(*this, look.button, _("Quit"), rc, style,
                        [this](){ callback(Result::QUIT); });
@@ -101,35 +111,56 @@ SimulatorPromptWindow::LayoutControls() noexcept
     return;
   layout_rc = rc;
 
-  const unsigned h_middle = unsigned(rc.left + rc.GetWidth() / 2);
   const unsigned bottom_padding = Layout::Scale(15);
-  const unsigned button_width = Layout::Scale(112);
   const unsigned button_height = Layout::Scale(30);
   const unsigned label_height =
     look.text_font.GetHeight() + Layout::GetTextPadding();
 
   PixelRect button_rc;
-  button_rc.left = int(h_middle) - int(button_width);
-  button_rc.right = int(h_middle);
   button_rc.bottom = rc.bottom - int(bottom_padding);
   button_rc.top = button_rc.bottom - int(button_height);
-  fly_button.Move(button_rc);
+  if (have_condor_button) {
+    const int h_middle = rc.left + int(rc.GetWidth() / 2);
+    const int button_width =
+      std::min(int(Layout::Scale(112)), int(rc.GetWidth() / 2));
+    PixelRect condor_rc = button_rc;
+    condor_rc.left = h_middle - button_width;
+    condor_rc.right = h_middle + button_width;
+    condor_button.Move(condor_rc);
 
-  label_position.x = button_rc.left;
-  label_position.y = button_rc.top - int(label_height);
+    button_rc.Offset(0, -int(button_height + Layout::Scale(5)));
+    button_rc.left = h_middle - button_width;
+    button_rc.right = h_middle;
+    fly_button.Move(button_rc);
 
-  button_rc.left = button_rc.right;
-  button_rc.right = int(h_middle) + int(button_width);
-  sim_button.Move(button_rc);
+    label_position.x = button_rc.left;
+    label_position.y = button_rc.top - int(label_height);
+
+    button_rc.Offset(button_width, 0);
+    sim_button.Move(button_rc);
+  } else {
+    const int h_middle = rc.left + int(rc.GetWidth() / 2);
+    const int button_width = Layout::Scale(112);
+    button_rc.left = h_middle - button_width;
+    button_rc.right = h_middle;
+    fly_button.Move(button_rc);
+
+    label_position.x = button_rc.left;
+    label_position.y = button_rc.top - int(label_height);
+
+    button_rc.Offset(button_width, 0);
+    sim_button.Move(button_rc);
+  }
 
   logo_rect = rc;
 #ifndef NDEBUG
   /* Reserve extra space for debug warning banner */
   const int banner_extra_space = Layout::Scale(30);
-  logo_rect.bottom = button_rc.top - int(label_height) - Layout::Scale(5) -
-    banner_extra_space;
+  logo_rect.bottom = button_rc.top - int(label_height) -
+    int(Layout::Scale(5)) - banner_extra_space;
 #else
-  logo_rect.bottom = button_rc.top - int(label_height) - Layout::Scale(5);
+  logo_rect.bottom = button_rc.top - int(label_height) -
+    int(Layout::Scale(5));
 #endif
 
   if (have_quit_button) {
@@ -147,9 +178,16 @@ SimulatorPromptWindow::OnPaint(Canvas &canvas) noexcept
   LayoutControls();
 
 #ifdef ENABLE_OPENGL
+#ifdef XCSOAR_TESTING
+  static constexpr Color christmas_green{0x18, 0x72, 0x3a};
+  static constexpr Color christmas_green_dark{0x08, 0x3d, 0x24};
+  DrawVerticalGradient(canvas, GetClientRect(), christmas_green,
+                       christmas_green_dark, christmas_green_dark);
+#else
   DrawVerticalGradient(canvas, GetClientRect(),
                        COLOR_XCSOAR, COLOR_XCSOAR_DARK,
                        COLOR_XCSOAR_DARK);
+#endif
   logo_view.draw(canvas, logo_rect, true);
 
   canvas.Select(look.text_font);

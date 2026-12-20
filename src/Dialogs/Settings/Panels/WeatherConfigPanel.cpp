@@ -22,9 +22,11 @@ enum ControlIndex {
 
 class WeatherConfigPanel final
   : public RowFormWidget {
+  const bool hotspots;
+
 public:
-  WeatherConfigPanel()
-    :RowFormWidget(UIGlobals::GetDialogLook()) {}
+  explicit WeatherConfigPanel(bool _hotspots = false)
+    :RowFormWidget(UIGlobals::GetDialogLook()), hotspots(_hotspots) {}
 
 public:
   void Prepare(ContainerWindow &parent, const PixelRect &rc) noexcept override;
@@ -42,9 +44,24 @@ WeatherConfigPanel::Prepare(ContainerWindow &parent,
   RowFormWidget::Prepare(parent, rc);
 
 #ifdef HAVE_HTTP
-  AddBoolean(_("Thermal Information Map"),
-             _("Show thermal locations downloaded from Thermal Information Map (thermalmap.info)."),
-             settings.enable_tim);
+  if (hotspots) {
+    AddBoolean(_("Hotspots"),
+               _("Experimental: download historical hotspots within 100 km "
+                 "in FLY or Condor mode. Uses XCSoar's wind when available; "
+                 "FLY falls back to Open-Meteo wind at 120 m. "
+                 "Condor uses its simulated date/time. "
+                 "Selects the next two hours and refreshes hourly or "
+                 "after travelling 50 km. "
+                 "The flight position is sent to the data providers."),
+               settings.enable_hotspots);
+    AddMultiLine(_("Thermal Information Map (thermalmap.info), ODbL data; "
+                   "wind forecasts by Open-Meteo (open-meteo.com), "
+                   "CC BY 4.0. Historical hotspots are not a forecast "
+                   "of active thermals."));
+  } else
+    AddBoolean(_("Thermal Information Map"),
+               _("Show thermal locations downloaded from Thermal Information Map (thermalmap.info)."),
+               settings.enable_tim);
 #endif
 }
 
@@ -58,8 +75,12 @@ WeatherConfigPanel::Save(bool &_changed) noexcept
 #endif
 
 #ifdef HAVE_HTTP
-  changed |= SaveValue(ENABLE_TIM, ProfileKeys::EnableThermalInformationMap,
-                       settings.enable_tim);
+  if (hotspots)
+    changed |= SaveValue(ENABLE_TIM, ProfileKeys::EnableHotspots,
+                         settings.enable_hotspots);
+  else
+    changed |= SaveValue(ENABLE_TIM, ProfileKeys::EnableThermalInformationMap,
+                         settings.enable_tim);
 #endif
 
   _changed |= changed;
@@ -70,4 +91,10 @@ std::unique_ptr<Widget>
 CreateWeatherConfigPanel()
 {
   return std::make_unique<WeatherConfigPanel>();
+}
+
+std::unique_ptr<Widget>
+CreateHotspotsConfigPanel()
+{
+  return std::make_unique<WeatherConfigPanel>(true);
 }

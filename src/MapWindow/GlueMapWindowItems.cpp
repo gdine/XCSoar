@@ -17,6 +17,7 @@
 #ifdef HAVE_HTTP
 #include "net/client/tim/Glue.hpp"
 #include "net/client/tim/Thermal.hpp"
+#include "net/client/tim/Hotspots.hpp"
 #endif
 #include "Interface.hpp"
 #include "Overlay.hpp"
@@ -87,6 +88,14 @@ GlueMapWindow::ShowMapItems(const GeoPoint &location,
 #endif
 
   builder.AddTraffic(basic.flarm.traffic);
+
+#ifdef HAVE_HTTP
+  if (visible_projection.GetMapScale() <= 4000 &&
+      hotspots_glue != nullptr && computer_settings.weather.enable_hotspots) {
+    const auto lock = hotspots_glue->Lock();
+    builder.AddHotspots(hotspots_glue->GetHotspots());
+  }
+#endif
 
 #ifdef ENABLE_OPENGL
 #ifdef HAVE_HTTP

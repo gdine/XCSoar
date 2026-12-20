@@ -18,6 +18,7 @@
 #include "lib/curl/Setup.hxx"
 #include "co/InvokeTask.hxx"
 
+#include <stdexcept>
 #include <utility>
 
 /**
@@ -68,12 +69,17 @@ RecentClimbsGlue::CancelDownload() noexcept
   const std::lock_guard lock{mutex};
   pending_body.reset();
   pending_url.clear();
+  pending_since.clear();
+  pending_server_id.clear();
+  pending_has_more = pending_reset = false;
 }
 
 void
 RecentClimbsGlue::RemoveAll() noexcept
 {
   downloaded.clear();
+  since = RecentClimbs::INITIAL_SINCE;
+  server_id.clear();
   active_max_age = 0;
   active_min_climb_rate = 0;
   next_expiry = std::chrono::system_clock::time_point::max();
@@ -167,29 +173,74 @@ RecentClimbsGlue::OnTimer(const RecentClimbsSettings &settings) noexcept
   if (!clock.CheckUpdate(RecentClimbsSettings::ClampInterval(settings.interval)))
     return;
 
-  task.Start(Download(settings.url), BIND_THIS_METHOD(OnCompletion));
+  task.Start(Download(settings.url, since, server_id),
+             BIND_THIS_METHOD(OnCompletion));
 }
 
 Co::InvokeTask
-RecentClimbsGlue::Download(std::string configured_url)
+RecentClimbsGlue::Download(std::string configured_url,
+                           std::string requested_since,
+                           std::string previous_server_id)
 {
-  const auto url = RecentClimbs::ResolveDownloadUrl(configured_url);
+  const bool incremental = source == Source::RECENT;
+  bool reset = false;
+  while (true) {
+    const auto url = incremental
+      ? RecentClimbs::MakeIncrementalUrl(configured_url, requested_since)
+      : RecentClimbs::ResolveDownloadUrl(configured_url);
 
-  CurlEasy easy{url.c_str()};
-  Curl::Setup(easy);
-  easy.SetFailOnError();
-  /* Google Drive answers with a redirect to the actual content */
-  easy.SetOption(CURLOPT_FOLLOWLOCATION, 1L);
-  easy.SetOption(CURLOPT_MAXREDIRS, 5L);
-  easy.SetOption(CURLOPT_MAXFILESIZE_LARGE, MAX_FILE_SIZE);
-  easy.SetTimeout(60);
+    CurlEasy easy{url.c_str()};
+    Curl::Setup(easy);
+    easy.SetFailOnError();
+    easy.SetOption(CURLOPT_FOLLOWLOCATION, 1L);
+    easy.SetOption(CURLOPT_MAXREDIRS, 5L);
+    easy.SetOption(CURLOPT_MAXFILESIZE_LARGE, MAX_FILE_SIZE);
+    easy.SetTimeout(60);
 
-  auto response = co_await Curl::CoRequest(curl, std::move(easy));
+    auto response = co_await Curl::CoRequest(curl, std::move(easy));
+    std::string next_since, next_server_id;
+    bool has_more = false;
+    if (incremental) {
+      const auto cursor = response.headers.find("x-next-since");
+      const auto identity = response.headers.find("x-server-id");
+      const auto more = response.headers.find("x-has-more");
+      if (response.status != 200 ||
+          cursor == response.headers.end() || cursor->second.empty() ||
+          cursor->second.size() > 128 ||
+          identity == response.headers.end() || identity->second.empty() ||
+          more == response.headers.end() ||
+          (more->second != "true" && more->second != "false"))
+        throw std::runtime_error("Invalid recent climbs API response headers");
+      next_since = cursor->second;
+      next_server_id = identity->second;
+      has_more = more->second == "true";
+      /* Validate escaping before committing the cursor for the next query. */
+      RecentClimbs::MakeIncrementalUrl(configured_url, next_since);
+      if (has_more && next_since == requested_since)
+        throw std::runtime_error("Recent climbs API cursor did not advance");
 
-  {
-    const std::lock_guard lock{mutex};
-    pending_body = std::move(response.body);
-    pending_url = std::move(configured_url);
+      if (!previous_server_id.empty() &&
+          next_server_id != previous_server_id) {
+        if (reset)
+          throw std::runtime_error("Recent climbs API server keeps changing");
+        LogString("Recent climbs: server changed; restarting incremental sync");
+        requested_since = RecentClimbs::INITIAL_SINCE;
+        previous_server_id = next_server_id;
+        reset = true;
+        continue;
+      }
+    }
+
+    {
+      const std::lock_guard lock{mutex};
+      pending_body = std::move(response.body);
+      pending_url = std::move(configured_url);
+      pending_since = std::move(next_since);
+      pending_server_id = std::move(next_server_id);
+      pending_has_more = has_more;
+      pending_reset = reset;
+    }
+    break;
   }
 
   download_notify.SendNotification();
@@ -208,11 +259,16 @@ void
 RecentClimbsGlue::OnDownloadNotification() noexcept
 {
   std::optional<std::string> body;
-  std::string url;
+  std::string url, next_since, next_server_id;
+  bool has_more, reset;
   {
     const std::lock_guard lock{mutex};
     body = std::exchange(pending_body, std::nullopt);
     url = std::move(pending_url);
+    next_since = std::move(pending_since);
+    next_server_id = std::move(pending_server_id);
+    has_more = pending_has_more;
+    reset = pending_reset;
   }
 
   if (!body || task.IsShuttingDown())
@@ -228,7 +284,13 @@ RecentClimbsGlue::OnDownloadNotification() noexcept
 
   std::vector<Waypoint> climbs;
   try {
-    climbs = RecentClimbs::Parse(*body);
+    climbs = RecentClimbs::Parse(*body, source == Source::RECENT);
+    if (source == Source::RECENT)
+      climbs = reset
+        ? RecentClimbs::Merge({}, std::move(climbs),
+                              std::chrono::system_clock::now())
+        : RecentClimbs::Merge(downloaded, std::move(climbs),
+                              std::chrono::system_clock::now());
   } catch (...) {
     LogFmt("{}: invalid CUP file", GetLogName());
     LogError(std::current_exception());
@@ -236,5 +298,9 @@ RecentClimbsGlue::OnDownloadNotification() noexcept
   }
 
   downloaded = std::move(climbs);
+  since = std::move(next_since);
+  server_id = std::move(next_server_id);
+  if (has_more)
+    clock.Reset();
   Refresh(settings);
 }

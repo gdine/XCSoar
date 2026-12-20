@@ -67,15 +67,15 @@ RecentClimbsConfigPanel::Prepare(ContainerWindow &parent,
   RowFormWidget::Prepare(parent, rc);
 
   AddBoolean(_("Recent climbs"),
-             _("Periodically download a CUP file of recently detected "
-               "climbs and show them as temporary waypoints. Climbs no "
-               "longer listed in the file are removed. These waypoints "
-               "are never saved to your waypoint files."),
+             _("Download new climbs from the recent climbs API and merge "
+               "them with previously received observations. Climbs expire "
+               "according to Maximum age and are never saved to your "
+               "waypoint files."),
              settings.enabled, this);
 
-  AddText(_("CUP file link"),
-          _("Google Drive share link of the CUP file (shared with "
-            "\"Anyone with the link\"), or a direct HTTP(S) URL."),
+  AddText(_("Server"),
+          _("Recent climbs API endpoint. The since parameter is managed "
+            "automatically; do not enter a Google Drive link."),
           settings.url.c_str());
 
   AddDuration(_("Update interval"),

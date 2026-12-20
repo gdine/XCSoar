@@ -29,4 +29,9 @@ struct DevicePeriodicContext {
 
   /** XCSoar version string */
   const char *version = "";
+
+  void AddOwnId(FlarmId id) noexcept {
+    if (id.IsDefined() && !own_ids.full() && !own_ids.contains(id))
+      own_ids.append(id);
+  }
 };

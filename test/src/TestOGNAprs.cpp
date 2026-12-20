@@ -4,12 +4,15 @@
 #include "Device/Driver/OGN/Aprs.hpp"
 #include "Device/Driver/OGN/Settings.hpp"
 #include "Device/Driver/OGN/Traffic.hpp"
+#include "Device/PeriodicContext.hpp"
 #include "FLARM/List.hpp"
+#include "Tracking/OGN/Settings.hpp"
 #include "TestUtil.hpp"
 #include "Units/System.hpp"
 #include "util/StringAPI.hxx"
 
 #include <cmath>
+#include <limits>
 #include <string>
 
 OGNSettings ogn_settings;
@@ -126,17 +129,23 @@ TestBeaconOrder()
 static void
 TestCallsign()
 {
-  ok1(OGN::MakeAprsCallsign("F-CGCN", 7) == "F0CGCN-7");
-  ok1(OGN::MakeAprsCallsign("f-cgcn", 15) == "F0CGCN-15");
-  ok1(OGN::MakeAprsCallsign("F-CGCN", 16) == "F0CGCN-0");
+  ok1(OGN::MakeAprsCallsign(0) == "XCS0000-0");
+  ok1(OGN::MakeAprsCallsign(9) == "XCS0000-9");
+  ok1(OGN::MakeAprsCallsign(10) == "XCS0001-0");
+  ok1(OGN::MakeAprsCallsign(99999) == "XCS9999-9");
+  ok1(OGN::MakeAprsCallsign(100000) == "XCS0000-0");
+  ok1(OGN::MakeAprsCallsign(std::numeric_limits<unsigned>::max()).size() ==
+      OGN::MAX_CALLSIGN_LENGTH);
 
-  const auto longer = OGN::MakeAprsCallsign("HB-12345", 15);
-  ok1(longer.size() <= OGN::MAX_CALLSIGN_LENGTH);
-  ok1(longer.starts_with("HB01234-"));
-
-  const auto none = OGN::MakeAprsCallsign("", 1234);
-  ok1(none.starts_with("XCS"));
-  ok1(none.size() <= OGN::MAX_CALLSIGN_LENGTH);
+  bool all_valid = true;
+  for (unsigned i = 0; i < 100000; ++i) {
+    const auto callsign = OGN::MakeAprsCallsign(i);
+    all_valid &= callsign.size() == OGN::MAX_CALLSIGN_LENGTH &&
+      callsign.starts_with("XCS") && callsign[7] == '-' &&
+      callsign[8] == char('0' + i % 10) &&
+      std::stoul(callsign.substr(3, 4)) == i / 10;
+  }
+  ok1(all_valid);
 
   ok1(OGN::MakeAprsRangeFilter(43.68, 7.11, 220) == "r/43.6800/7.1100/220");
 }
@@ -193,6 +202,20 @@ TestRanges()
   cache.Publish(list, At(1), own, 2000., own_ids, settings);
   ok1(list.GetActiveTrafficCount() == 1);
 
+  DevicePeriodicContext context;
+  OGNTracking::Settings sender;
+  sender.SetDefaults();
+  sender.flarm_id = FlarmId::FromValue(0x10000003);
+  context.AddOwnId(sender.GetOwnFlarmId());
+  ok1(context.own_ids.empty());
+  sender.enabled = true;
+  context.AddOwnId(sender.GetOwnFlarmId());
+  context.AddOwnId(sender.GetOwnFlarmId());
+  ok1(context.own_ids.size() == 1);
+  cache.Publish(list, At(1), own, 2000., context.own_ids, settings);
+  ok1(list.FindTraffic(FlarmId::Parse("000003", nullptr)) == nullptr);
+  ok1(list.FindTraffic(FlarmId::Parse("000001", nullptr)) != nullptr);
+
   /* vertical filter: target at 2000 m (6562 ft) */
   settings.vrange = 500;
   cache.Publish(list, At(1), own, 1000., {}, settings);
@@ -236,7 +259,7 @@ TestSafeSkyAndDedup()
 int
 main()
 {
-  plan_tests(64);
+  plan_tests(64 + 4);
 
   TestParseFlarmGlider();
   TestParseAdsb();

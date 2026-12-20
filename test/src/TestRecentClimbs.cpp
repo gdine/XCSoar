@@ -80,6 +80,23 @@ TestParse()
     html_rejected = true;
   }
   ok1(html_rejected);
+
+  ok1(RecentClimbs::Parse(std::string{HEADER}, true).empty());
+  ok1(RecentClimbs::Parse(Cup(
+        "\"C1\",E00001,,4530.000N,00600.000E,1500m,1,,,,\n"),
+        true).size() == 1);
+  for (const auto &invalid : {
+         std::string{"not a CUP file"},
+         Cup("\"Invalid\",E00001,,bad,00600.000E,1500m,1,,,,\n"),
+         Cup("\"Truncated\",E00001,,4530.000N,00600.000E\n")}) {
+    bool rejected = false;
+    try {
+      RecentClimbs::Parse(invalid, true);
+    } catch (const std::runtime_error &) {
+      rejected = true;
+    }
+    ok1(rejected);
+  }
 }
 
 static bool
@@ -174,6 +191,99 @@ TestUpdate()
     "\"A\",\"A\",,4530.000N,00600.000E,1500.0m,1,,,,\n")));
   ok1(r.added == 1 && r.removed == 0 && r.kept == 0);
   ok1(waypoints.size() == 1 && current.size() == 1);
+}
+
+static void
+TestIncrementalUrl()
+{
+  constexpr auto endpoint =
+    "https://recentclimbs.duckdns.org/api/climbs.cup"sv;
+  ok(RecentClimbs::MakeIncrementalUrl(
+        endpoint, RecentClimbs::INITIAL_SINCE) ==
+      "https://recentclimbs.duckdns.org/api/climbs.cup"
+      "?since=1970-01-01T00%3A00%3A00Z",
+     "Initial epoch cursor URL");
+  ok(RecentClimbs::MakeIncrementalUrl(
+        endpoint, "2026-12-03T13:25:00.513930+00:00") ==
+      "https://recentclimbs.duckdns.org/api/climbs.cup"
+      "?since=2026-12-03T13%3A25%3A00.513930%2B00%3A00",
+     "Exact fractional UTC cursor is URL-encoded");
+  ok(RecentClimbs::MakeIncrementalUrl(
+        " https://example.com/api/climbs.cup?since=old&limit=2"
+        "&since=other#fragment ", "2026-12-03T12:00:00Z") ==
+      "https://example.com/api/climbs.cup?limit=2"
+      "&since=2026-12-03T12%3A00%3A00Z",
+     "Replace since parameters while preserving other parameters");
+  bool invalid = false;
+  try {
+    RecentClimbs::MakeIncrementalUrl(endpoint, "2026-02-30T00:00:00Z");
+  } catch (const std::runtime_error &) {
+    invalid = true;
+  }
+  ok1(invalid);
+}
+
+static void
+TestIncrementalMerge()
+{
+  using namespace std::chrono;
+  const auto now = ParseISO8601Utc("2026-12-03T12:00:00Z");
+  auto cached = RecentClimbs::Merge({}, RecentClimbs::Parse(Cup(
+    "\"RC 1 30min\",E00001,,4530.000N,00600.000E,1500m,1,,,,"
+    "\"Observed: 2026-12-03 11:30:00 UTC; Avg vario: +2.0 m/s\"\n"
+    "\"RC 2 1440min\",E00002,,4531.000N,00600.000E,1600m,1,,,,"
+    "\"Observed: 2026-12-02 12:00:00 UTC; Avg vario: +1.0 m/s\"\n")),
+    now);
+  ok1(cached.size() == 2);
+
+  Waypoints waypoints;
+  std::vector<RecentClimbs::Entry> current;
+  RecentClimbs::Update(waypoints, current,
+                       std::vector<Waypoint>{cached});
+
+  const auto delta = RecentClimbs::Parse(Cup(
+    "\"RC 1 updated\",E00001,,4530.000N,00600.000E,1550m,1,,,,"
+    "\"Observed: 2026-12-03 11:45:00 UTC; Avg vario: +2.5 m/s\"\n"
+    "\"RC 3 5min\",E00003,,4532.000N,00600.000E,1700m,1,,,,"
+    "\"Observed: 2026-12-03 11:55:00 UTC; Avg vario: +3.0 m/s\"\n"));
+  cached = RecentClimbs::Merge(cached, delta, now);
+  ok1(cached.size() == 3);
+  ok1(std::count_if(cached.begin(), cached.end(), [](const auto &wp) {
+    return wp.shortname == "E00001" && wp.name == "RC 1 updated" &&
+      wp.elevation == 1550;
+  }) == 1);
+  const auto update = RecentClimbs::Update(
+    waypoints, current, std::vector<Waypoint>{cached});
+  ok1(update.added == 2 && update.removed == 1 && update.kept == 1);
+  ok1(Contains(waypoints, "RC 2 1440min"));
+
+  cached = RecentClimbs::Merge(cached, delta, now);
+  ok1(cached.size() == 3);
+  cached = RecentClimbs::Merge(cached, {}, now);
+  ok1(cached.size() == 3);
+  ok1(RecentClimbs::Select(cached, now, minutes{60}).climbs.size() == 2);
+  ok1(RecentClimbs::Select(cached, now, minutes{1440}).climbs.size() == 3);
+  cached = RecentClimbs::Merge(cached, {}, now + seconds{1});
+  ok1(cached.size() == 2);
+
+  bool rejected = false;
+  try {
+    cached = RecentClimbs::Merge(cached, RecentClimbs::Parse(Cup(
+      "\"No code\",,,4530.000N,00600.000E,1500m,1,,,,"
+      "\"Observed: 2026-12-03 11:30:00 UTC\"\n")), now);
+  } catch (const std::runtime_error &) {
+    rejected = true;
+  }
+  ok1(rejected && cached.size() == 2);
+  rejected = false;
+  try {
+    cached = RecentClimbs::Merge(cached, RecentClimbs::Parse(Cup(
+      "\"No observation\",E00004,,4530.000N,00600.000E,1500m,1,,,,\n")),
+      now);
+  } catch (const std::runtime_error &) {
+    rejected = true;
+  }
+  ok1(rejected && cached.size() == 2);
 }
 
 static void
@@ -398,11 +508,13 @@ TestSettings()
 int
 main()
 {
-  plan_tests(6 + 5 + 16 + 17 + 5 + 96 + 18 + 5 + 18);
+  plan_tests(6 + 10 + 16 + 17 + 5 + 96 + 18 + 5 + 18 + 4 + 12);
 
   TestResolveDownloadUrl();
   TestParse();
   TestUpdate();
+  TestIncrementalUrl();
+  TestIncrementalMerge();
   TestAgeAndRate();
   TestMinimumRate();
   TestSettings();

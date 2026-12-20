@@ -29,6 +29,7 @@
 #endif
 #ifdef HAVE_TRACKING
 #include "Dialogs/Settings/Panels/CloudConfigPanel.hpp"
+#include "Dialogs/Settings/Panels/OGNPushConfigPanel.hpp"
 #endif
 #include "Dialogs/Settings/Panels/TerrainDisplayConfigPanel.hpp"
 #include "Dialogs/DataManagement/BackupRestorePanel.hpp"
@@ -105,6 +106,7 @@ static constexpr ConfigPanelLink config_panel_links[] = {
 #endif
 #ifdef HAVE_TRACKING
   {"config/cloud",      N_("XCSoar Cloud"), CreateCloudConfigPanel},
+  {"config/ogn-aprs",   N_("OGN APRS"), CreateOGNPushConfigPanel},
 #endif
   {"config/terrain",    N_("Terrain Display"), CreateTerrainDisplayConfigPanel},
 };

@@ -162,6 +162,7 @@ protected:
 
 #ifdef HAVE_HTTP
   const TIM::Glue *tim_glue = nullptr;
+  const TIM::Glue *hotspots_glue = nullptr;
 #endif
 
   bool compass_visible = true;
@@ -320,6 +321,10 @@ public:
   void SetThermalInfoMap(const TIM::Glue *_tim) noexcept {
     tim_glue = _tim;
   }
+
+  void SetHotspots(const TIM::Glue *_hotspots) noexcept {
+    hotspots_glue = _hotspots;
+  }
 #endif
 
   void FlushCaches() noexcept;
@@ -384,6 +389,7 @@ protected:
   void DrawRoute(Canvas &canvas) noexcept;
   void DrawTaskOffTrackIndicator(Canvas &canvas) noexcept;
   void DrawWaves(Canvas &canvas) noexcept;
+  void DrawHotspots(Canvas &canvas) const noexcept;
   virtual void DrawThermalEstimate(Canvas &canvas) const noexcept;
 
   void DrawGlideThroughTerrain(Canvas &canvas) const noexcept;

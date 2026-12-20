@@ -91,6 +91,13 @@ Profile::Load(const ProfileMap &map, RecentClimbsSettings &settings)
 {
   map.Get(ProfileKeys::RecentClimbsEnabled, settings.enabled);
   map.Get(ProfileKeys::RecentClimbsURL, settings.url);
+  if (settings.url.empty() ||
+      settings.url.starts_with("https://drive.google.com/") ||
+      settings.url.starts_with("http://drive.google.com/") ||
+      settings.url.starts_with("https://drive.usercontent.google.com/")) {
+    settings.url = RecentClimbsSettings::DEFAULT_URL;
+    LogString("Recent climbs: using incremental API endpoint");
+  }
 
   if (unsigned interval; map.Get(ProfileKeys::RecentClimbsInterval, interval))
     settings.interval =
@@ -106,7 +113,9 @@ Profile::Load(const ProfileMap &map, RecentClimbsSettings &settings)
 void
 Profile::Load(const ProfileMap &map, CollaborativeFlightSettings &settings)
 {
-  map.Get(ProfileKeys::CollaborativeFlightEnabled, settings.enabled);
+  /* the service has no configuration panel any more; ignore a
+     previously saved opt-in so it cannot keep running unconfigurable */
+  settings.enabled = false;
   map.Get(ProfileKeys::CollaborativeFlightFolder, settings.folder_url);
   map.Get(ProfileKeys::CollaborativeFlightURL, settings.upload_url);
   map.Get(ProfileKeys::CollaborativeFlightToken, settings.token);

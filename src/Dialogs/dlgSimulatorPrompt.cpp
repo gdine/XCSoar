@@ -29,7 +29,7 @@ public:
     style.ControlParent();
 
     auto w = std::make_unique<SimulatorPromptWindow>(look, std::move(callback),
-                                                     true);
+                                                     true, true);
     w->Create(parent, rc, style);
     SetWindow(std::move(w));
   }
@@ -45,6 +45,9 @@ public:
     case KEY_RIGHT:
       prompt.SelectSimulator();
       return true;
+
+    case KEY_DOWN:
+      return prompt.SelectCondor();
 
     default:
       return false;
@@ -64,7 +67,7 @@ dlgSimulatorPromptShowModal()
                                               main_window, look, nullptr);
   /* Full{} uses the safe area; expand to the client so the gradient
      can paint edge to edge.  SimulatorPromptWindow keeps Quit, Fly,
-     Simulator and the version string inside the safe area. */
+     Simulator, Condor and the version string inside the safe area. */
   dialog.Move(main_window.GetClientRect());
   dialog.SetFillsClient(true);
 
@@ -77,6 +80,10 @@ dlgSimulatorPromptShowModal()
 
     case SimulatorPromptWindow::Result::SIMULATOR:
       result = SPR_SIMULATOR;
+      break;
+
+    case SimulatorPromptWindow::Result::CONDOR:
+      result = SPR_CONDOR;
       break;
 
     case SimulatorPromptWindow::Result::QUIT:

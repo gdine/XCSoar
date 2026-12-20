@@ -10,4 +10,6 @@ class ProfileMap;
 
 namespace Profile {
   void Load(const ProfileMap &map, TrackingSettings &settings);
+
+  bool EnsureCondorOGNIdentity(ProfileMap &map);
 };

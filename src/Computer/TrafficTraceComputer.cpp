@@ -109,8 +109,8 @@ TrafficTraceComputer::Update(const MoreData &basic) noexcept
        even without a new report.  Keep the last measurement, not the
        last merge tick, for climb. */
     if (have_previous &&
-        ((FlarmTraffic::IsInjectedSource(traffic.source) &&
-          !traffic.climb_rate_received) ||
+        !traffic.climb_rate_received &&
+        (FlarmTraffic::IsInjectedSource(traffic.source) ||
          traffic.absolute_location) &&
         traffic.location == previous.location &&
         traffic.altitude == previous.altitude)

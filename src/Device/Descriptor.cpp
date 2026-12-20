@@ -1758,15 +1758,14 @@ DeviceDescriptor::PeriodicUpdate() noexcept
     const auto &settings = blackboard.GetComputerSettings();
     context.registration = settings.plane.registration;
 #ifdef HAVE_TRACKING
+    context.AddOwnId(settings.tracking.ogn.GetOwnFlarmId());
+
     for (const FlarmId id : settings.tracking.cloud.own_flarm_ids)
-      if (id.IsDefined() && !context.own_ids.full())
-        context.own_ids.append(id);
+      context.AddOwnId(id);
 #endif
   }
 
-  if (radio_id.IsDefined() && !context.own_ids.full() &&
-      !context.own_ids.contains(radio_id))
-    context.own_ids.append(radio_id);
+  context.AddOwnId(radio_id);
 
   if (!StringIsEqual(periodic_registration.c_str(),
                      context.registration.c_str())) {
@@ -1783,8 +1782,7 @@ DeviceDescriptor::PeriodicUpdate() noexcept
   }
 
   for (const FlarmId id : periodic_registration_ids)
-    if (!context.own_ids.full() && !context.own_ids.contains(id))
-      context.own_ids.append(id);
+    context.AddOwnId(id);
 
   NMEAInfo info = blackboard.LockGetDeviceDataUpdateClock(index);
   if (device->OnPeriodicUpdate(context, info))

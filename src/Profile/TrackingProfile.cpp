@@ -6,6 +6,10 @@
 #include "Keys.hpp"
 #include "Tracking/TrackingSettings.hpp"
 #include "util/NumberParser.hxx"
+#include "FLARM/Id.hpp"
+
+#include <cstdio>
+#include <random>
 
 #ifdef HAVE_TRACKING
 
@@ -70,6 +74,65 @@ static void Load(const ProfileMap &map,
   map.GetEnum(ProfileKeys::LiveTrack24TrackingVehicleType, settings.vehicleType);
   map.Get(ProfileKeys::LiveTrack24TrackingVehicleName, settings.vehicle_name);
 }
+
+static void Load(const ProfileMap &map,
+                 OGNTracking::Settings &settings) {
+  map.Get(ProfileKeys::OGNPushEnabled, settings.enabled);
+
+  if (!map.Get(ProfileKeys::OGNPushHost, settings.host) || settings.host.empty())
+    settings.host = OGNTracking::Settings::DEFAULT_HOST;
+
+  unsigned port = 0;
+  if (!map.Get(ProfileKeys::OGNPushPort, port) || port == 0 || port > 65535u)
+    settings.port = OGNTracking::Settings::DEFAULT_PORT;
+  else
+    settings.port = port;
+
+  map.Get(ProfileKeys::OGNPushLogin, settings.login);
+
+  if (const char *flarm = map.Get(ProfileKeys::OGNPushFlarmId);
+      flarm != nullptr && *flarm != '\0')
+    settings.flarm_id = FlarmId::Parse(flarm, nullptr);
+}
+}
+
+bool
+Profile::EnsureCondorOGNIdentity(ProfileMap &map)
+{
+  const char *flarm_text = map.Get(ProfileKeys::OGNPushFlarmId);
+  const char *login = map.Get(ProfileKeys::OGNPushLogin);
+  const bool missing_flarm = flarm_text == nullptr || *flarm_text == '\0';
+  const bool missing_login = login == nullptr || *login == '\0';
+  if (!missing_flarm && !missing_login)
+    return false;
+
+  unsigned id = 0;
+  if (!missing_flarm) {
+    char *end;
+    const FlarmId flarm_id = FlarmId::Parse(flarm_text, &end);
+    if (end != flarm_text && *end == '\0' &&
+        flarm_id.IsDefined() && flarm_id.Value() <= 0xffffffu)
+      id = flarm_id.Value();
+  }
+
+  if (id == 0) {
+    std::random_device random;
+    id = std::uniform_int_distribution<unsigned>{1, 0xffffffu}(random);
+  }
+
+  if (missing_flarm) {
+    char buffer[7];
+    std::snprintf(buffer, sizeof(buffer), "%06X", id);
+    map.Set(ProfileKeys::OGNPushFlarmId, buffer);
+  }
+
+  if (missing_login) {
+    char buffer[10];
+    std::snprintf(buffer, sizeof(buffer), "OGN%06X", id);
+    map.Set(ProfileKeys::OGNPushLogin, buffer);
+  }
+
+  return true;
 }
 
 void
@@ -78,6 +141,7 @@ Profile::Load(const ProfileMap &map, TrackingSettings &settings)
   Load(map, settings.skylines);
   Load(map, settings.cloud);
   Load(map, settings.livetrack24);
+  Load(map, settings.ogn);
 }
 
 #endif /* HAVE_TRACKING */

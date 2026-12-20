@@ -6,6 +6,7 @@
 #include "Screen/Layout.hpp"
 #include "Resources.hpp"
 #include "Colors.hpp"
+#include "HorizonLook.hpp"
 #include "Asset.hpp"
 
 void
@@ -62,6 +63,9 @@ MapLook::Initialise(const MapSettings &settings,
   contest_pens[2].Create(Layout::ScalePenWidth(1), COLOR_BLUE);
 
   thermal_source_icon.LoadResource(IDB_THERMALSOURCE_ALL);
+  hotspot_pen.Create(Layout::ScalePenWidth(2),
+                     HasColors() && !IsDithered()
+                     ? HorizonLook::sky_color : COLOR_BLACK);
 
   traffic_safe_icon.LoadResource(IDB_TRAFFIC_SAFE_ALL, false);
   traffic_warning_icon.LoadResource(IDB_TRAFFIC_WARNING_ALL, false);

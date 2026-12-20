@@ -395,30 +395,12 @@ IsOlderBeacon(unsigned beacon, unsigned reference) noexcept
 }
 
 std::string
-MakeAprsCallsign(std::string_view registration, unsigned random)
+MakeAprsCallsign(unsigned random)
 {
-  std::string base;
-  for (const char ch : registration) {
-    if (ch == '-')
-      base.push_back('0');
-    else if (IsAlnum(ch))
-      base.push_back(ToUpper(ch));
-  }
-
-  if (base.empty()) {
-    char buffer[8];
-    snprintf(buffer, sizeof(buffer), "XCS%04u", (random / 16) % 10000);
-    base = buffer;
-  }
-
-  /* leave room for "-" and at least one SSID digit */
-  if (base.size() > MAX_CALLSIGN_LENGTH - 2)
-    base.resize(MAX_CALLSIGN_LENGTH - 2);
-
-  const unsigned max_ssid = base.size() + 3 <= MAX_CALLSIGN_LENGTH ? 16 : 10;
-  base.push_back('-');
-  base += std::to_string(random % max_ssid);
-  return base;
+  char buffer[MAX_CALLSIGN_LENGTH + 1];
+  snprintf(buffer, sizeof(buffer), "XCS%04u-%u",
+           (random / 10) % 10000, random % 10);
+  return buffer;
 }
 
 std::string

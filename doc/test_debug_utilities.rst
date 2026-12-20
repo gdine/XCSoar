@@ -78,6 +78,19 @@ Common Patterns
 
 Run* utilities follow several common patterns depending on their purpose:
 
+Thermalmap client
+~~~~~~~~~~~~~~~~
+
+``RunTimClient MAX_AGE_HOURS LAT LON RADIUS`` requests live thermals.
+``RunTimClient --hotspots LAT LON`` exercises the complete historical
+hotspot download: Open-Meteo wind direction at 120 m for the current UTC
+hour and the next two hours, followed by Thermalmap's filtered JSON
+generator. The output lists hotspot coordinates within 100 km. It makes
+real network requests and sends the supplied location to both providers.
+The historical generator is undocumented; see the Hotspots section of the
+user manual for limitations. ``RunTimClient --help`` prints usage without
+contacting either service.
+
 Pattern 1: DebugReplay-Based Utilities
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

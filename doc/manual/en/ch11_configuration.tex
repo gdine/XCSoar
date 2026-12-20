@@ -634,7 +634,7 @@ This page sets the base for wind computations.
   traffic has gone.
 \item[Traffic trails] Draws traffic snail trails on the main map using
   the glider's trail length, colour scheme, line/dot style and width.
-  Off by default.  Vario colours use traffic climb rate, not netto
+  On by default.  Vario colours use traffic climb rate, not netto
   vario.  Targets requesting no tracking are excluded.  See
   Section~\ref{cha:airspace} for history limits and reception gaps.
 \item[Traffic trail timeout] Retains each target's trail after its last
@@ -908,27 +908,108 @@ for details on this setup.
 
 
 %%%%%%%%%%%%%%%%%%
+\section{Services / Hotspots}
+
+This experimental service is off by default. Enable \textbf{Hotspots}
+to display historical thermal-source markers from
+\url{https://www.thermalmap.info/}, using ODbL data, filtered by wind
+direction. When XCSoar's navigation wind is unavailable in FLY mode, the
+service uses wind forecasts from \url{https://open-meteo.com/} (CC BY 4.0).
+It is separate from the Weather / Thermal Information Map live-thermals
+setting, and does not change or reload your airspace files.
+
+In both modes, XCSoar uses its selected navigation wind when available.
+This can come from its automatic calculation, external input or manual
+setting. In FLY mode, if that wind is unavailable, XCSoar downloads
+Open-Meteo wind direction at 120 m above ground for the current hour and
+the following two hours instead. It selects the corresponding wind sectors,
+months and UTC hours in Thermalmap's historical hotspot generator.
+The requested area surrounds the aircraft; only points within 100 km
+of the position at download time are retained.
+The wind forecast is sampled at that position, not at every hotspot;
+local winds may differ considerably.
+
+In Condor mode, enable the same service in the Condor profile. After
+receiving a Condor position and UTC date/time, XCSoar waits for its
+navigation wind to become available and does not use Open-Meteo. The
+current wind direction is used for the entire two-hour window. These
+markers still describe historical
+real-world thermals, not Condor's generated thermals.
+
+Updates run hourly while enabled in FLY or Condor mode, including on
+the ground. When the aircraft moves 50 km from the centre of the last
+successful download, XCSoar also downloads a new area around the current
+position, at most once per minute. The built-in simulator and replay modes
+do not download hotspots. Switching the service off removes the markers.
+Markers appear as blue outlined circles (black on monochrome displays)
+at the same close zoom levels as thermal-source markers. Their size
+uses the website's combined weighting, limited on screen for readability;
+it does not indicate the physical extent or strength of an active thermal.
+
+Select a circle using the normal map-item selection gesture, choose
+\textbf{Historical hotspot}, then \textbf{Details}.
+The details show the historical average lift, rating, occurrence category,
+entry height above ground, climb height and terrain elevation above mean
+sea level, using your configured units. Occurrence is a category, not an
+exact observation count. The \textbf{Wind}, \textbf{Time (UTC)} and
+\textbf{Months} tabs show the historical frequency percentages for each
+30-degree wind sector, UTC hour and month (01 is January, 12 is December).
+These distributions are not forecasts or probabilities of finding lift.
+Unavailable statistics are shown as dashes. Close returns to the map-item
+list, so you can inspect another nearby object.
+
+If an update fails, XCSoar reports the failure and keeps the previous
+successful result until two hours after its request time. Failed
+requests are retried after one minute.
+Data are held only for the current session;
+restarting offline does not restore them.
+The generator is an undocumented website interface and may change or
+become unavailable.
+
+Enabling this service sends your location to both providers in FLY mode,
+or the simulated location to Thermalmap in Condor mode. Their
+usage conditions apply. These are historical source locations, not
+predictions of active lift; the wind is used to select hotspots, not to
+move their ground locations to the aircraft's altitude. Do not rely on
+these markers as evidence that a thermal is present.
+
+%%%%%%%%%%%%%%%%%%
 \section{Services / Recent climbs}
 
-This service periodically downloads a list of recently detected climbs
-from a CUP waypoint file published on the internet, for example on
-Google Drive, and shows the climbs as temporary waypoints. They appear
+This service periodically downloads recently detected climbs from
+\url{https://recentclimbs.duckdns.org/api/climbs.cup} and shows them as
+temporary waypoints. They appear
 on the map and in the waypoint list and can be used for Goto, but they
 are never saved to a waypoint file.
 
-At each update, climbs that are still listed in the file are kept, new
-climbs are added and climbs no longer listed are removed. If the
-download fails, the climbs from the last successful download are kept
-until they exceed the maximum age, even without an internet connection.
-Increasing the maximum age also restores eligible climbs from the last
-download without waiting for another update.
-Changing the CUP file link clears this service's previous-source waypoints
-and cache before fetching the new source. Collaborative flight has its own
-independent file link, cache and display filters.
+When a profile is opened in FLY mode, missing Recent climbs settings
+are set to On and to the above server. Existing settings, including Off,
+are retained. FLY and SIM share the selected profile, so these settings also
+apply if that profile is later used in SIM.
+
+The first request uses \texttt{since=1970-01-01T00:00:00Z}.
+Following requests use the server's \texttt{X-Next-Since} response cursor,
+including its fractional seconds, to fetch only newly available climbs.
+The parameter is URL-encoded automatically. If a response has more pages,
+XCSoar continues without waiting for the normal update interval.
+The cursor advances only after a response has been successfully downloaded,
+parsed and merged; failures retain the previous cursor for retry.
+
+New climbs are merged by their CUP code. Previously received climbs are not
+removed just because they are absent from an incremental response, and repeated
+entries do not create duplicates. The maximum-age and minimum-climb-rate
+filters still control which observations are displayed, even offline.
+Observations are cached in memory for up to 24 hours; increasing the maximum
+age can restore eligible cached climbs without another download.
+Restarting XCSoar, switching the service off, changing the server, or a change
+of the API's \texttt{X-Server-Id} starts a fresh synchronization from 1970.
+Existing Google Drive links for this service are replaced with the default
+API endpoint when the profile is loaded.
 
 The CUP description must include the observation time as
-\texttt{Observed: YYYY-MM-DD HH:MM:SS UTC}. Entries with missing or invalid
-observation times are hidden and a warning is written to the log.
+\texttt{Observed: YYYY-MM-DD HH:MM:SS UTC}. Invalid responses, including
+entries with missing codes or observation times, are rejected and logged
+without advancing the cursor or changing the cached climbs.
 Future observations are hidden until their observation time.
 The age is calculated from this UTC timestamp, not the age in the
 waypoint name; the device clock must therefore be correct.
@@ -946,10 +1027,11 @@ rate also remains available as text in the waypoint description.
 \begin{description}
 \item[Recent climbs]  Switch this {\bf On} to enable the service.
   Switching it {\bf Off} removes all downloaded climbs.
-\item[CUP file link]  The web address of the CUP file. A Google Drive
-  share link can be pasted as is; it is converted to a direct
-  download link. The file must be shared with `{\em Anyone with the
-  link}'.
+\item[Server]  The incremental CUP API endpoint, by default
+  \url{https://recentclimbs.duckdns.org/api/climbs.cup}. The endpoint must
+  provide \texttt{X-Next-Since}, \texttt{X-Has-More} and
+  \texttt{X-Server-Id} response headers. XCSoar manages the \texttt{since}
+  parameter; this field no longer accepts Google Drive file links.
 \item[Update interval]  How often the CUP file is downloaded, from
   1 to 60 minutes; 3 minutes by default.
 \item[Maximum age]  The oldest climb to display, from 15 to 1,440
@@ -966,108 +1048,6 @@ rate also remains available as text in the waypoint description.
   Changing the threshold immediately filters the last downloaded list,
   even offline; lowering it restores eligible climbs.
 \end{description}
-
-
-%%%%%%%%%%%%%%%%%%
-\section{Services / Collaborative flight}
-
-This optional service is independent of Recent climbs. It displays the group's
-climbs using the same thermal icons and climb-rate colours, and shares summaries
-of your own detected climbs with a group through a Google Apps Script web
-app writing to Google Drive. It is disabled by default. A Drive folder
-share link alone cannot accept uploads: deploy and authorize the supplied
-\texttt{tools/collaborative-flight/Receiver.gs} receiver first, following
-its accompanying setup guide.
-
-Only real GPS fixes while flying are processed; simulator and replay data
-are excluded. The local detector uses a circling Viterbi model similar to
-the RecentClimbs Python IGC detector: turns above 6 degrees/second, speed
-above 15~km/h, circling longer than 60 seconds and positive altitude gain.
-Only completed climbs are shared, after a five-minute classification
-lookahead. Thus a three-minute upload interval does not mean a climb
-appears three minutes after entering a thermal.
-
-Detection and queue storage run on an idle-priority worker. Detection and
-new uploads are deferred when the available CPU-load estimate reaches
-80\%. Transfers use the asynchronous network service, over mobile data or
-Wi-Fi. Failed uploads are retried at the selected interval. Summaries are
-saved atomically and survive restarts; they are retained for 24 hours and
-expired entries are logged. The queue is bounded to 512 summaries per
-folder; capacity errors are logged, not acknowledged as successful uploads.
-Only a matching receiver acknowledgement marks a summary delivered.
-Retries use stable event IDs so they do not create duplicate climbs.
-
-The shared information comprises climb position, UTC start/end times,
-GPS altitudes, average climb rate, public identity and installation/event IDs.
-No full flight track is uploaded. Raw fixes remain in bounded memory
-(up to 7,200 samples) and an unfinished climb is lost on exit.
-Anyone able to read the shared folder can see the summaries.
-Keep the device clock correct.
-
-\begin{description}
-\item[Collaborative flight] Explicitly opt into collecting and sharing
-  summaries and displaying the group's climbs. Switching off stops collection
-  and transfer and removes only collaborative waypoints, but keeps pending
-  summaries for their retention period. Recent climbs remains independent:
-  either service, both, or neither may be enabled.
-\item[Shared folder link] Google Drive folder share link. Each folder
-  has a separate local queue, so changing groups does not send the previous
-  group's pending summaries to the new group.
-\item[Upload service URL] Deployed Apps Script HTTPS web app URL ending
-  in \texttt{/exec}. The receiver must execute as its owner and permit
-  access by `Anyone', with authentication by the shared upload secret.
-\item[Upload secret] Matching receiver secret of 32--256 characters.
-  It is masked in the dialog but stored unencrypted in the profile.
-  Do not share a profile containing this secret.
-\item[Public identity] Shared name of 1--10 Unicode characters, initially
-  the pilot name plus glider registration truncated to ten characters
-  (or \texttt{CF} if both are empty). Edit it before sharing if you do not
-  want to publish your pilot name. A saved choice is not overwritten by
-  later pilot or aircraft changes. Each queued climb retains its identity;
-  edits affect newly detected climbs only.
-\item[Upload interval] Minimum time between attempts, from 1 to 60
-  minutes, in one-minute steps; three minutes by default.
-\item[Log transfers] Optional diagnostic logging of counts, successful
-  acknowledgements and CPU deferrals. Errors and expiry are always logged.
-  Secrets and request bodies are not logged.
-\item[CUP file link] Public file share link of the group's
-  \texttt{climbs.cup}, not the folder or upload endpoint. Leave blank to
-  continue sharing without displaying group climbs. This is separate from
-  the file link in Services / Recent climbs; existing installations must
-  configure this new field.
-\item[Update interval] Download frequency, 1--60 minutes, three by default.
-  This is independent of the upload interval and Recent climbs.
-\item[Maximum age] Oldest collaborative observation to display,
-  15--1,440 minutes in steps of 15; 60 by default.
-\item[Minimum climb rate] Minimum average rate, zero by default (no filter).
-  With altitude in metres, 0--20~m/s in steps of 0.1; with altitude in feet,
-  0--4,000~ft/min in steps of 20. The physical threshold is preserved when
-  changing units.
-\end{description}
-
-The receiver creates \texttt{climbs.cup} and a deduplication index in the
-folder. CUP names and codes combine the public identity and a five-character
-uppercase alphanumeric hash of stable event fields, including UTC times.
-Long internal IDs remain in the index for reliable deduplication; short-name
-collisions are unlikely but possible. Upgrade and redeploy the supplied
-receiver to enable these names; upgrading XCSoar alone is insufficient.
-Older anonymous observations receive a \texttt{CF} prefix.
-To display the group climbs, share the CUP \emph{file} for public
-link access and configure its file share link in Services / Collaborative flight.
-Each service has its own cache, refresh interval, age and minimum climb-rate
-filters. Cached observations expire and filters update even offline, without
-affecting the other service. Changing a file link clears that service's previous
-source immediately. Downloaded waypoints are never saved to waypoint files.
-Pointing both services at the same file deliberately creates separate entries;
-normally Recent climbs uses the OGN source and Collaborative flight the group
-source.
-Waypoint icons and labels, including recent and collaborative climbs, are
-drawn above snail trails so recorded tracks do not obscure them. Aircraft
-and traffic symbols remain above the waypoints.
-The receiver retains up to 4,096 group summaries for 24 hours, pruning on
-uploads; Google Apps Script and Drive quotas apply. It is intended for a
-small group. Deployment and a first real upload require your Google
-account and cannot be completed by XCSoar itself.
 
 
 %%%%%%%%%%%%%%%%%%
@@ -1091,6 +1071,79 @@ service have a look at \url{https://skylines.aero}.
 \item[Key]  Create a key on the page \url{https://skylines.aero/tracking/info} 
   and enter it here, to identify your positions at the tracking service.
 \end{description}
+
+%%%%%%%%%%%%%%%%%%
+\section{Services / OGN APRS}
+
+This service uploads own-ship position reports directly to APRS-IS
+using OGN-compatible APRS lines. This test build defaults to
+`{\tt monptitpc.myqnapcloud.com:14580}', a private test server rather
+than the public OGN server. When a profile is opened in FLY mode,
+missing OGN APRS settings are set to On and
+`{\tt aprsc.duckdns.org:14580}'. Existing settings, including Off, are
+retained. When enabled, this service uploads positions; review the server
+and privacy implications before flying. FLY and SIM share the selected
+profile, so SIM positions can also be uploaded.
+If no OGN receiver is configured, an unused device slot is set up once
+with the same server and port. Previously configured slots, including
+disabled slots, are not replaced. If no unused slot is available, add
+the receiver manually in Config / Devices.
+It complements radio reception by adding an IP uplink path.
+Reports are sent every second during a detected climb, every 5 seconds
+otherwise while flying or moving, and every 20 seconds while stationary.
+The live climb detector uses the collaborative-flight circling model:
+one-second reports start after more than 60 seconds of circling with a
+positive GPS altitude gain, and stop when circling ends. This is a
+provisional classification without the five-minute lookahead used for
+completed climbs. GPS fixes with altitude and a valid UTC date are needed
+for climb detection; loss of valid fixes returns to the normal interval.
+The first part of a climb is therefore reported at the normal rate.
+Movement uses XCSoar's ground-speed threshold of more than 2~m/s; flight
+detection also selects the 5-second interval regardless of ground speed.
+A valid position and time are required, but a real GPS fix is not. When
+enabled, this service also uploads Condor, simulator and replay positions,
+regardless of startup mode. Use an isolated simulator server or ensure the
+server prevents simulated traffic from reaching live aviation feeds.
+Actual delivery depends on the network and the server; check that it permits
+one-second reports.
+The interval is automatic, replacing the previous fixed interval setting.
+Climb/sink rate is included only when an instrument vario reading is
+available. Otherwise, the field is omitted so receivers can derive vertical
+speed from successive altitude reports instead of assuming level flight.
+OGN APRS uses the network connections permitted by the operating system,
+including Android's global mobile-data roaming setting. There is no
+separate roaming switch for this service; previous OGN APRS roaming
+profile settings are ignored.
+
+The server normally sends keepalive comments about every 20 seconds.
+XCSoar closes the connection if no server data is received for 60 seconds,
+including when waiting for the first server response. Any incoming data
+resets this timeout; outgoing position reports do not. The watchdog uses
+elapsed system time, independently of GPS reception and flight state.
+After a timeout or socket error, XCSoar waits 25 seconds, resolves the
+hostname again, reconnects and logs in. Retries pause while the operating
+system reports no network connection and resume when connectivity returns.
+Each reconnect attempt reads the current network's DNS configuration,
+so changing from a phone hotspot to home Wi-Fi does not retain the old
+network's DNS servers. A private test server must also
+send periodic data to keep the connection alive.
+
+\begin{description}
+\item[Enable] Switch this {\bf On} to push positions to APRS-IS.
+\item[Server*] APRS-IS host name (test-build default:
+  `{\tt monptitpc.myqnapcloud.com}').
+\item[Port*] APRS-IS TCP port (default: `{\tt 14580}').
+\item[Login callsign] Optional APRS login callsign/SSID. If left blank,
+  XCSoar generates a synthetic `{\tt OGNxxxxxx}' id from the FLARM address.
+\item[FLARM ID] Hex FLARM / ICAO address used in the APRS `{\tt id}'
+  field. If left blank, XCSoar uses the connected device radio id when available.
+\end{description}
+
+In CONDOR mode, missing login and FLARM ID fields are generated and saved in
+the Condor profile. These editable random IDs are not guaranteed unique and
+must only be used with a simulator server isolated from live aviation traffic.
+The OGN traffic receiver excludes the enabled OGN APRS service's FLARM ID
+from its own traffic display.
 
 
 \section{Setup / Audio}\label{sec:audiovario-gauge}
@@ -1390,11 +1443,18 @@ lists.
   another app listening on the same UDP port (such as a GDL90 to NMEA
   gateway) at the same time.
   {\it OGN traffic receiver} connects over the internet to the Open
-  Glider Network server aprs.glidernet.org (port 14580) and shows the
-  aircraft received by the OGN ground stations.  The login callsign
-  must be unique: it is built from the glider registration ({\it
-  Plane} setup), with the dash replaced by a zero and a random SSID,
-  e.g.\ F0CGCN-7 for F-CGCN.  The server filter follows the glider
+  Glider Network server and shows the
+  aircraft received by the OGN ground stations.
+  The {\it OGN APRS server} and {\it OGN APRS port} fields in the
+  device editor default to aprs.glidernet.org and 14580.
+  Both can be changed to connect to another APRS-IS server.
+  The login callsign is randomly generated on every connection:
+  XCS followed by four digits, a dash and an SSID from 0 to 9,
+  e.g.\ XCS4821-7.
+  This reduces the risk of duplicate logins without sending the
+  aircraft registration as the login callsign.  Registration is still
+  used independently to identify and exclude the own glider.
+  The server filter follows the glider
   position, so a GPS fix is required.  Gliders are shown up to 200~km
   and other aircraft up to 10~km; the own glider (FLARM radio id,
   FlarmNet registration) and SafeSky users relayed to OGN are
@@ -1428,8 +1488,8 @@ lists.
   Traffic from every such device is used.
   The {\it Help} button on the Devices list repeats this.
 \item[Baudrate]  Set this to the communication speed of the connected device.
-\item[TCP Port]  This setting is useful to e.g.\ connect to the Condor flight
-  simulator and do some XCSoar training in winter time.
+\item[TCP Port]  Enter the port number from 1 to 65535 for a TCP or UDP
+  connection, for example to connect to the Condor flight simulator.
 \item[Bulk baud rate]  The baud rate used for bulk transfers, such 
   as task declaration or flight download. The item is visible for those 
   devices that support the feature.

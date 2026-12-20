@@ -44,6 +44,7 @@ CompareMapItems(const MapItem *a, const MapItem *b)
   case MapItem::Type::LOCATION:
   case MapItem::Type::ARRIVAL_ALTITUDE:
   case MapItem::Type::SELF:
+  case MapItem::Type::HOTSPOT:
     break;
 
   case MapItem::Type::WAYPOINT:

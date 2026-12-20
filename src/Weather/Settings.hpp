@@ -120,6 +120,7 @@ struct WeatherSettings {
    * Enable Thermal Information Map?
    */
   bool enable_tim;
+  bool enable_hotspots;
 
   /**
    * Fill "Max. temp." in the flight setup from the day's MOSMIX
@@ -144,6 +145,7 @@ struct WeatherSettings {
 
 #ifdef HAVE_HTTP
     enable_tim = false;
+    enable_hotspots = false;
     mosmix_forecast_temperature = false;
 #endif
 

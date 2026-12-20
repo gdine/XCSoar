@@ -13,7 +13,12 @@
 #include "Profile/Profile.hpp"
 #include "Profile/Current.hpp"
 #include "Profile/Settings.hpp"
+#include "Profile/DeviceConfig.hpp"
+#include "Profile/SystemProfile.hpp"
+#include "Profile/TrackingProfile.hpp"
+#include "Profile/Map.hpp"
 #include "Asset.hpp"
+#include "Device/Config.hpp"
 #include "Hardware/CPU.hpp"
 #include "Simulator.hpp"
 #include "InfoBoxes/InfoBoxManager.hpp"
@@ -67,6 +72,7 @@
 #include "DataFilePath.hpp"
 #include "LocalPath.hpp"
 #include "system/FileUtil.hpp"
+#include "system/Path.hpp"
 #include "io/FileCache.hpp"
 #include "io/async/AsioThread.hpp"
 #include "io/async/GlobalAsioThread.hpp"
@@ -154,6 +160,33 @@ static DeviceFactory *device_factory;
 
 /** @see WasStartupCancelledByUser() */
 static bool startup_cancelled_by_user = false;
+static bool condor_mode_selected = false;
+
+static void
+ConfigureCondorProfile(ProfileMap &map)
+{
+  DeviceConfig condor;
+  condor.Clear();
+  condor.port_type = DeviceConfig::PortType::TCP_CLIENT;
+  condor.driver_name = "Condor";
+  condor.ip_address = "127.0.0.1";
+  condor.tcp_port = 4353;
+  Profile::SetDeviceConfig(map, 0, condor);
+
+  DeviceConfig ogn;
+  ogn.Clear();
+  ogn.port_type = DeviceConfig::PortType::OGN_APRS;
+  ogn.ogn_aprs_host = "aprsc.duckdns.org";
+  ogn.ogn_aprs_port = 14581;
+  Profile::SetDeviceConfig(map, 1, ogn);
+
+  map.Set(ProfileKeys::RecentClimbsEnabled, true);
+  map.Set(ProfileKeys::RecentClimbsURL,
+          "https://recentclimbs.duckdns.org:8443/api/climbs.cup");
+  map.Set(ProfileKeys::OGNPushEnabled, true);
+  map.Set(ProfileKeys::OGNPushHost, "aprsc.duckdns.org");
+  map.Set(ProfileKeys::OGNPushPort, 14581u);
+}
 
 bool
 WasStartupCancelledByUser() noexcept
@@ -171,6 +204,9 @@ LoadProfile()
      upgrade) */
   MigrateDataLayoutToSubdirs();
 
+  if (condor_mode_selected)
+    Profile::SetFiles(Path("Condor"));
+
   if (Profile::GetPath() == nullptr &&
       !dlgStartupShowModal()) {
     LogString("LoadProfile: no profile path and startup dialog was cancelled");
@@ -178,7 +214,27 @@ LoadProfile()
     return false;
   }
 
+  const bool create_condor_profile =
+    condor_mode_selected && !File::Exists(Profile::GetPath());
+
   Profile::Load();
+  if (create_condor_profile)
+    ConfigureCondorProfile(Profile::map);
+  else if (!condor_mode_selected && !is_simulator())
+    Profile::ApplyFlyDefaults(Profile::map);
+
+#ifdef HAVE_TRACKING
+  if (condor_mode_selected) {
+    try {
+      if (Profile::EnsureCondorOGNIdentity(Profile::map))
+        Profile::Save();
+    } catch (const std::exception &) {
+      LogError(std::current_exception(),
+               "Failed to generate Condor OGN identity");
+    }
+  }
+#endif
+
   Profile::Use(Profile::map);
 
   Units::SetConfig(CommonInterface::GetUISettings().format.units);
@@ -394,7 +450,7 @@ Startup(UI::Display &display)
 
 #ifdef ANDROID
   /* surfaceChanged may have reported insets before the event queue
-     existed; ask again and apply them before the Fly/Simulator
+     existed; ask again and apply them before the Fly/Simulator/Condor
      dialog is created */
   if (native_view != nullptr)
     native_view->ReportSize(Java::GetEnv());
@@ -402,7 +458,7 @@ Startup(UI::Display &display)
 #endif
 
 #ifdef SIMULATOR_AVAILABLE
-  // prompt for simulator if not set by command line argument "-simulator" or "-fly"
+  // Ask for a startup mode unless "-simulator" or "-fly" was specified.
   if (!sim_set_in_cmd_line_flag) {
     SimulatorPromptResult result = dlgSimulatorPromptShowModal();
     switch (result) {
@@ -417,14 +473,18 @@ Startup(UI::Display &display)
     case SPR_SIMULATOR:
       global_simulator_flag = true;
       break;
+
+    case SPR_CONDOR:
+      global_simulator_flag = false;
+      condor_mode_selected = true;
+      break;
     }
   }
 #endif
 
 #ifdef ANDROID
-  /* Start the foreground service only in fly mode; the service keeps
-     XCSoar alive for IGC logging and safety warnings, neither of
-     which applies in simulator mode. */
+  /* The foreground service is needed whenever XCSoar consumes external
+     flight/device data, including Condor mode. */
   if (!is_simulator()) {
     const auto env = Java::GetEnv();
     native_view->StartMyService(env);
@@ -792,6 +852,8 @@ Startup(UI::Display &display)
 # endif
   if (map_window != nullptr)
     map_window->SetThermalInfoMap(net_components->tim.get());
+  if (map_window != nullptr)
+    map_window->SetHotspots(net_components->hotspots.get());
 #endif
 
   assert(!global_running);
@@ -827,6 +889,7 @@ BeginShutdownNetComponents(MainWindow &main_window) noexcept
     map->SetSkyLinesData(nullptr);
 #endif
     map->SetThermalInfoMap(nullptr);
+    map->SetHotspots(nullptr);
   }
 }
 
